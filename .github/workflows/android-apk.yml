@@ -5,46 +5,123 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-java@v4
         with:
           distribution: microsoft
           java-version: '21'
+
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
+
       - name: Install Android workload
         run: dotnet workload install maui-android
+
       - name: Restore
         run: dotnet restore ReminderIntervalApp.csproj
-      - name: Publish APK
+
+      - name: Validate signing secrets and prepare keystore
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
-            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > release.keystore
-            dotnet publish ReminderIntervalApp.csproj -c Release -f net10.0-android -p:AndroidPackageFormat=apk \
-              -p:AndroidKeyStore=true \
-              -p:AndroidSigningKeyStore=release.keystore \
-              -p:AndroidSigningStorePass="$ANDROID_KEYSTORE_PASSWORD" \
-              -p:AndroidSigningKeyAlias="$ANDROID_KEY_ALIAS" \
-              -p:AndroidSigningKeyPass="$ANDROID_KEY_PASSWORD"
-            rm -f release.keystore
-          else
-            dotnet publish ReminderIntervalApp.csproj -c Release -f net10.0-android -p:AndroidPackageFormat=apk
+          set -euo pipefail
+
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Required signing secret $name is missing."
+              exit 1
+            fi
+          done
+
+          if [ "$ANDROID_KEY_ALIAS" != "reminderinterval" ]; then
+            echo "::error::ANDROID_KEY_ALIAS does not match the configured release key alias."
+            exit 1
           fi
-      - name: Upload APK
+
+          KEYSTORE_PATH="$RUNNER_TEMP/ReminderIntervalApp.keystore"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          chmod 600 "$KEYSTORE_PATH"
+
+          if [ ! -s "$KEYSTORE_PATH" ]; then
+            echo "::error::Decoded keystore is empty."
+            exit 1
+          fi
+
+          keytool -list -keystore "$KEYSTORE_PATH" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null
+          echo "Signing secrets and keystore validated."
+
+      - name: Publish signed APK
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+
+          dotnet publish ReminderIntervalApp.csproj -c Release -f net10.0-android -p:AndroidPackageFormat=apk \
+            -p:AndroidKeyStore=true \
+            -p:AndroidSigningKeyStore="$RUNNER_TEMP/ReminderIntervalApp.keystore" \
+            -p:AndroidSigningStorePass="$ANDROID_KEYSTORE_PASSWORD" \
+            -p:AndroidSigningKeyAlias="$ANDROID_KEY_ALIAS" \
+            -p:AndroidSigningKeyPass="$ANDROID_KEY_PASSWORD"
+
+      - name: Verify APK signature and certificate
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          mapfile -t apks < <(find . -type f -path '*/bin/Release/net10.0-android/publish/*.apk' -print)
+
+          if [ "${#apks[@]}" -ne 1 ]; then
+            echo "::error::Expected exactly one published APK, found ${#apks[@]}."
+            printf '%s\n' "${apks[@]}"
+            exit 1
+          fi
+
+          APK_PATH="${apks[0]}"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+
+          if [ -z "$APKSIGNER" ] || [ ! -x "$APKSIGNER" ]; then
+            echo "::error::apksigner was not found in the Android SDK build-tools."
+            exit 1
+          fi
+
+          SIGNATURE_REPORT="$("$APKSIGNER" verify --verbose --print-certs "$APK_PATH")"
+          printf '%s\n' "$SIGNATURE_REPORT"
+
+          ACTUAL_CERT="$(printf '%s\n' "$SIGNATURE_REPORT" | awk -F': ' '/Signer #1 certificate SHA-256 digest:/ {print tolower($2); exit}' | tr -d ':')"
+          EXPECTED_CERT="8df5306937c469bfd2348632e965e58432c9873a944bccc8efe74d7316f48cc5"
+
+          if [ -z "$ACTUAL_CERT" ]; then
+            echo "::error::Could not read the APK signing certificate SHA-256 digest."
+            exit 1
+          fi
+
+          if [ "$ACTUAL_CERT" != "$EXPECTED_CERT" ]; then
+            echo "::error::APK certificate fingerprint does not match the newly created release keystore."
+            echo "Expected: $EXPECTED_CERT"
+            echo "Actual:   $ACTUAL_CERT"
+            exit 1
+          fi
+
+          echo "APK signature is valid and the certificate fingerprint matches."
+          echo "Verified APK: $APK_PATH"
+
+      - name: Upload verified APK
         uses: actions/upload-artifact@v4
         with:
-          name: ReminderIntervalApp-APK
-          path: |
-            **/bin/Release/net10.0-android/publish/*.apk
-            **/bin/Release/net10.0-android/*.apk
+          name: ReminderIntervalApp-APK-Signed
+          path: '**/bin/Release/net10.0-android/publish/*.apk'
           if-no-files-found: error
