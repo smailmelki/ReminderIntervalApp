@@ -344,6 +344,61 @@
                 </VerticalStackLayout>
             </Border>
 
+            <!-- App Update Card -->
+            <Border BackgroundColor="{StaticResource CardBackground}"
+                    Stroke="{StaticResource BorderSubtle}"
+                    StrokeThickness="1"
+                    StrokeShape="RoundRectangle 20"
+                    Padding="18">
+                <VerticalStackLayout Spacing="10">
+                    <Grid ColumnDefinitions="*,Auto" VerticalOptions="Center">
+                        <VerticalStackLayout Grid.Column="0" Spacing="2">
+                            <Label Text="تحديث التطبيق"
+                                   FontSize="17"
+                                   FontAttributes="Bold"
+                                   TextColor="{StaticResource MainText}" />
+                            <Label x:Name="CurrentVersionLabel"
+                                   Text="الإصدار الحالي: 1.0.0"
+                                   FontSize="12"
+                                   TextColor="{StaticResource MutedText}" />
+                        </VerticalStackLayout>
+
+                        <Button x:Name="CheckUpdateButton"
+                                Grid.Column="1"
+                                Text="🔄 تحقق الآن"
+                                HeightRequest="38"
+                                CornerRadius="10"
+                                FontSize="12"
+                                FontAttributes="Bold"
+                                Padding="14,0"
+                                BackgroundColor="{StaticResource PrimarySoft}"
+                                TextColor="{StaticResource Primary}"
+                                Clicked="CheckUpdateButton_Clicked" />
+                    </Grid>
+
+                    <Label x:Name="UpdateStatusLabel"
+                           Text="اضغط «تحقق الآن» للبحث عن إصدار جديد."
+                           FontSize="12"
+                           TextColor="{StaticResource SecondaryText}" />
+
+                    <ProgressBar x:Name="UpdateProgressBar"
+                                 IsVisible="False"
+                                 Progress="0"
+                                 ProgressColor="{StaticResource Primary}" />
+
+                    <Button x:Name="InstallUpdateButton"
+                            IsVisible="False"
+                            Text="⬇ تنزيل وتثبيت التحديث"
+                            HeightRequest="46"
+                            CornerRadius="12"
+                            FontSize="14"
+                            FontAttributes="Bold"
+                            BackgroundColor="{StaticResource Success}"
+                            TextColor="White"
+                            Clicked="InstallUpdateButton_Clicked" />
+                </VerticalStackLayout>
+            </Border>
+
         </VerticalStackLayout>
     </ScrollView>
 </ContentPage>

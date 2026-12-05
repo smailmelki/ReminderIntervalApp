@@ -6,6 +6,7 @@ namespace ReminderIntervalApp;
 public partial class MainPage : ContentPage
 {
     private readonly ReminderService _service;
+    private readonly AppUpdateService _updateService;
     private readonly IReadOnlyList<SoundOption> _soundOptions = SoundCatalog.All;
 
     private int _minutes = ReminderSettingsStore.DefaultIntervalMinutes;
@@ -14,16 +15,20 @@ public partial class MainPage : ContentPage
     private string _selectedSoundId = SoundCatalog.DefaultSoundId;
     private long _nextAlarmUtcMs;
     private bool _isInitializing = true;
+    private bool _didStartupUpdateCheck;
+    private string? _pendingUpdateApkUrl;
     private IDispatcherTimer? _uiTimer;
 
-    public MainPage(ReminderService service)
+    public MainPage(ReminderService service, AppUpdateService updateService)
     {
         InitializeComponent();
         _service = service;
+        _updateService = updateService;
 
         _service.StateChanged += OnServiceStateChanged;
         _service.PreviewEnded += OnPreviewEnded;
 
+        CurrentVersionLabel.Text = $"الإصدار الحالي: {_updateService.CurrentVersion}";
         SoundPicker.ItemsSource = _soundOptions.Select(s => s.DisplayName).ToList();
         LoadFromSettings();
         _isInitializing = false;
@@ -34,6 +39,12 @@ public partial class MainPage : ContentPage
         base.OnAppearing();
         LoadFromSettings();
         RefreshPermissionStatuses();
+
+        if (!_didStartupUpdateCheck)
+        {
+            _didStartupUpdateCheck = true;
+            _ = CheckForUpdateSilentlyAsync();
+        }
     }
 
     private void OnServiceStateChanged()
@@ -508,5 +519,90 @@ public partial class MainPage : ContentPage
     private void BatteryAction_Clicked(object? sender, EventArgs e)
     {
         _service.OpenBatteryOptimizationSettings();
+    }
+
+    private async Task CheckForUpdateSilentlyAsync()
+    {
+        var result = await _updateService.CheckForUpdateAsync();
+        if (!result.HasUpdate || string.IsNullOrWhiteSpace(result.ApkDownloadUrl))
+            return;
+
+        MainThread.BeginInvokeOnMainThread(() => ApplyUpdateFoundUi(result));
+    }
+
+    private async void CheckUpdateButton_Clicked(object? sender, EventArgs e)
+    {
+        CheckUpdateButton.IsEnabled = false;
+        UpdateStatusLabel.Text = "جاري التحقق من وجود تحديثات...";
+        UpdateStatusLabel.TextColor = Color.FromArgb("#475569");
+        InstallUpdateButton.IsVisible = false;
+
+        var result = await _updateService.CheckForUpdateAsync();
+        CheckUpdateButton.IsEnabled = true;
+
+        if (!string.IsNullOrWhiteSpace(result.ErrorMessage))
+        {
+            UpdateStatusLabel.Text = result.ErrorMessage;
+            UpdateStatusLabel.TextColor = Color.FromArgb("#B45309");
+            return;
+        }
+
+        if (result.HasUpdate && !string.IsNullOrWhiteSpace(result.ApkDownloadUrl))
+        {
+            ApplyUpdateFoundUi(result);
+        }
+        else
+        {
+            _pendingUpdateApkUrl = null;
+            UpdateStatusLabel.Text = $"أنت تستخدم أحدث إصدار ({_updateService.CurrentVersion}).";
+            UpdateStatusLabel.TextColor = Color.FromArgb("#15803D");
+        }
+    }
+
+    private void ApplyUpdateFoundUi(UpdateCheckResult result)
+    {
+        _pendingUpdateApkUrl = result.ApkDownloadUrl;
+        UpdateStatusLabel.Text = $"يتوفر إصدار جديد: {result.LatestVersion}";
+        UpdateStatusLabel.TextColor = Color.FromArgb("#15803D");
+        InstallUpdateButton.IsVisible = true;
+    }
+
+    private async void InstallUpdateButton_Clicked(object? sender, EventArgs e)
+    {
+        if (string.IsNullOrWhiteSpace(_pendingUpdateApkUrl))
+            return;
+
+        InstallUpdateButton.IsEnabled = false;
+        CheckUpdateButton.IsEnabled = false;
+        UpdateProgressBar.IsVisible = true;
+        UpdateProgressBar.Progress = 0;
+        UpdateStatusLabel.Text = "جاري تنزيل التحديث...";
+        UpdateStatusLabel.TextColor = Color.FromArgb("#1D4ED8");
+
+        var progress = new Progress<double>(p =>
+        {
+            MainThread.BeginInvokeOnMainThread(() =>
+            {
+                UpdateProgressBar.Progress = p;
+                UpdateStatusLabel.Text = $"جاري التنزيل... {Math.Round(p * 100)}%";
+            });
+        });
+
+        var installResult = await _updateService.DownloadAndInstallAsync(_pendingUpdateApkUrl, progress);
+
+        InstallUpdateButton.IsEnabled = true;
+        CheckUpdateButton.IsEnabled = true;
+        UpdateProgressBar.IsVisible = false;
+
+        if (installResult.StartedInstaller)
+        {
+            UpdateStatusLabel.Text = "تم فتح مثبت النظام لإكمال التحديث.";
+            UpdateStatusLabel.TextColor = Color.FromArgb("#15803D");
+        }
+        else
+        {
+            UpdateStatusLabel.Text = installResult.ErrorMessage ?? "تعذر تثبيت التحديث.";
+            UpdateStatusLabel.TextColor = Color.FromArgb("#B45309");
+        }
     }
 }

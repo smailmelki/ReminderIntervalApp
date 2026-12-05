@@ -10,6 +10,7 @@ public static class MauiProgram
         builder.UseMauiApp<App>();
 
         builder.Services.AddSingleton<ReminderService>();
+        builder.Services.AddSingleton<AppUpdateService>();
         builder.Services.AddTransient<MainPage>();
 
         return builder.Build();
