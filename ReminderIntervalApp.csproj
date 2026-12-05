@@ -9,8 +9,8 @@
     <Nullable>enable</Nullable>
     <ApplicationTitle>تذكيري</ApplicationTitle>
     <ApplicationId>com.melki.reminderinterval</ApplicationId>
-    <ApplicationDisplayVersion>1.0.1</ApplicationDisplayVersion>
-    <ApplicationVersion>2</ApplicationVersion>
+    <ApplicationDisplayVersion>1.0.2</ApplicationDisplayVersion>
+    <ApplicationVersion>3</ApplicationVersion>
     <SupportedOSPlatformVersion>26.0</SupportedOSPlatformVersion>
     <AndroidMinSdkVersion>26</AndroidMinSdkVersion>
   </PropertyGroup>
