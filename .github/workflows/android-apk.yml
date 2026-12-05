@@ -80,7 +80,7 @@ jobs:
 
           if [ "${#apks[@]}" -ne 1 ]; then
             echo "::error::Expected exactly one signed APK, found ${#apks[@]}."
-            printf '%s\\n' "${apks[@]}"
+            printf '%s\n' "${apks[@]}"
             exit 1
           fi
 
@@ -93,9 +93,9 @@ jobs:
           fi
 
           SIGNATURE_REPORT="$("$APKSIGNER" verify --verbose --print-certs "$APK_PATH")"
-          printf '%s\\n' "$SIGNATURE_REPORT"
+          printf '%s\n' "$SIGNATURE_REPORT"
 
-          ACTUAL_CERT="$(printf '%s\\n' "$SIGNATURE_REPORT" | awk '/certificate SHA-256 digest:/ {print tolower($NF); exit}' | tr -d ':')"
+          ACTUAL_CERT="$(printf '%s\n' "$SIGNATURE_REPORT" | awk '/certificate SHA-256 digest:/ {print tolower($NF); exit}' | tr -d ':')"
           EXPECTED_CERT="8df5306937c469bfd2348632e965e58432c9873a944bccc8efe74d7316f48cc5"
 
           if [ -z "$ACTUAL_CERT" ]; then
