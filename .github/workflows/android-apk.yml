@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -69,7 +69,6 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-
           dotnet publish ReminderIntervalApp.csproj -c Release -f net10.0-android -p:AndroidPackageFormat=apk -p:AndroidKeyStore=true -p:AndroidSigningKeyStore="$RUNNER_TEMP/ReminderIntervalApp.keystore" -p:AndroidSigningStorePass="$ANDROID_KEYSTORE_PASSWORD" -p:AndroidSigningKeyAlias="$ANDROID_KEY_ALIAS" -p:AndroidSigningKeyPass="$ANDROID_KEY_PASSWORD"
 
       - name: Verify APK signature and certificate
@@ -77,13 +76,11 @@ jobs:
         run: |
           set -euo pipefail
 
-          # MAUI may emit both the regular APK and the explicitly signed APK.
-          # Verify only the signed output to avoid treating the extra APK as an error.
           mapfile -t apks < <(find . -type f -path '*/bin/Release/net10.0-android/publish/*-Signed.apk' -print)
 
           if [ "${#apks[@]}" -ne 1 ]; then
             echo "::error::Expected exactly one signed APK, found ${#apks[@]}."
-            printf '%s\n' "${apks[@]}"
+            printf '%s\\n' "${apks[@]}"
             exit 1
           fi
 
@@ -96,9 +93,9 @@ jobs:
           fi
 
           SIGNATURE_REPORT="$("$APKSIGNER" verify --verbose --print-certs "$APK_PATH")"
-          printf '%s\n' "$SIGNATURE_REPORT"
+          printf '%s\\n' "$SIGNATURE_REPORT"
 
-          ACTUAL_CERT="$(printf '%s\n' "$SIGNATURE_REPORT" | awk '/certificate SHA-256 digest:/ {print tolower($NF); exit}' | tr -d ':')"
+          ACTUAL_CERT="$(printf '%s\\n' "$SIGNATURE_REPORT" | awk '/certificate SHA-256 digest:/ {print tolower($NF); exit}' | tr -d ':')"
           EXPECTED_CERT="8df5306937c469bfd2348632e965e58432c9873a944bccc8efe74d7316f48cc5"
 
           if [ -z "$ACTUAL_CERT" ]; then
@@ -116,9 +113,25 @@ jobs:
           echo "APK signature is valid and the certificate fingerprint matches."
           echo "Verified APK: $APK_PATH"
 
-      - name: Upload verified APK
+      - name: Upload verified APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: ReminderIntervalApp-APK-Signed
           path: '**/bin/Release/net10.0-android/publish/*-Signed.apk'
           if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: github.event_name == 'workflow_dispatch'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.2
+          name: تذكيري v1.0.2
+          body: |
+            ## تذكيري v1.0.2
+
+            - إصدار Android جديد.
+            - ملف APK موقّع بشهادة الإصدار المعتمدة.
+            - تم التحقق من صحة التوقيع وبصمة شهادة SHA-256 قبل النشر.
+          files: '**/bin/Release/net10.0-android/publish/*-Signed.apk'
+          fail_on_unmatched_files: true
+          generate_release_notes: true
