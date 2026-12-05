@@ -1,7 +1,23 @@
 <?xml version="1.0" encoding="UTF-8" ?>
-<Application xmlns="http://schemas.microsoft.com/dotnet/2021/maui" xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml" x:Class="ReminderIntervalApp.App">
- <Application.Resources><ResourceDictionary>
-  <Color x:Key="Primary">#2563EB</Color><Color x:Key="PageBackground">#F4F7FB</Color>
-  <Color x:Key="CardBackground">#FFFFFF</Color><Color x:Key="MainText">#172033</Color><Color x:Key="SecondaryText">#64748B</Color>
- </ResourceDictionary></Application.Resources>
+<Application xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             x:Class="ReminderIntervalApp.App">
+    <Application.Resources>
+        <ResourceDictionary>
+            <Color x:Key="Primary">#1D4ED8</Color>
+            <Color x:Key="PrimarySoft">#EFF6FF</Color>
+            <Color x:Key="Success">#15803D</Color>
+            <Color x:Key="SuccessSoft">#DCFCE7</Color>
+            <Color x:Key="Danger">#B91C1C</Color>
+            <Color x:Key="DangerSoft">#FEE2E2</Color>
+            <Color x:Key="Warning">#B45309</Color>
+            <Color x:Key="WarningSoft">#FEF3C7</Color>
+            <Color x:Key="PageBackground">#F1F5F9</Color>
+            <Color x:Key="CardBackground">#FFFFFF</Color>
+            <Color x:Key="BorderSubtle">#E2E8F0</Color>
+            <Color x:Key="MainText">#0F172A</Color>
+            <Color x:Key="SecondaryText">#475569</Color>
+            <Color x:Key="MutedText">#64748B</Color>
+        </ResourceDictionary>
+    </Application.Resources>
 </Application>

@@ -21,8 +21,25 @@ jobs:
         run: dotnet workload install maui-android
       - name: Restore
         run: dotnet restore ReminderIntervalApp.csproj
-      - name: Publish APK
+      - name: Publish Unsigned APK
+        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 == '' }}
         run: dotnet publish ReminderIntervalApp.csproj -c Release -f net10.0-android -p:AndroidPackageFormat=apk
+      - name: Publish Signed APK
+        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > release.keystore
+          dotnet publish ReminderIntervalApp.csproj -c Release -f net10.0-android -p:AndroidPackageFormat=apk \
+            -p:AndroidKeyStore=true \
+            -p:AndroidSigningKeyStore=release.keystore \
+            -p:AndroidSigningStorePass="$ANDROID_KEYSTORE_PASSWORD" \
+            -p:AndroidSigningKeyAlias="$ANDROID_KEY_ALIAS" \
+            -p:AndroidSigningKeyPass="$ANDROID_KEY_PASSWORD"
+          rm -f release.keystore
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:

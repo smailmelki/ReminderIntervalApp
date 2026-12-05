@@ -1,13 +1,512 @@
+using ReminderIntervalApp.Models;
 using ReminderIntervalApp.Services;
+
 namespace ReminderIntervalApp;
-public partial class MainPage:ContentPage {
- readonly ReminderService service; int minutes=15; DateTime nextAt; IDispatcherTimer? timer;
- readonly Dictionary<string,int> presets=new(){["5 دقائق"]=5,["10 دقائق"]=10,["15 دقيقة"]=15,["30 دقيقة"]=30,["45 دقيقة"]=45,["ساعة"]=60,["ساعتان"]=120};
- public MainPage(ReminderService reminder){InitializeComponent();service=reminder;IntervalPicker.ItemsSource=presets.Keys.ToList();minutes=Preferences.Get("interval_minutes",15);IntervalPicker.SelectedIndex=presets.Values.ToList().IndexOf(minutes);SelectedLabel.Text=$"المدة الحالية: {minutes} دقيقة";if(Preferences.Get("reminder_active",false)){long ticks=Preferences.Get("next_alarm_ticks",0L);nextAt=ticks>0?new DateTime(ticks):DateTime.Now.AddMinutes(minutes);StatusLabel.Text="التذكير يعمل";StartButton.Text="✓ التذكير نشط";StartTicker();}}
- void IntervalPicker_SelectedIndexChanged(object? s,EventArgs e){if(IntervalPicker.SelectedItem is string key&&presets.TryGetValue(key,out int m)){minutes=m;SetMinutes();}}
- void SetMinutes(){SelectedLabel.Text=$"المدة الحالية: {minutes} دقيقة";Preferences.Set("interval_minutes",minutes);}
- async void CustomButton_Clicked(object s,EventArgs e){if(!int.TryParse(CustomMinutes.Text,out int m)||m<1||m>1440){await DisplayAlert("مدة غير صحيحة","أدخل عدد الدقائق من 1 إلى 1440.","حسنًا");return;}minutes=m;IntervalPicker.SelectedIndex=-1;SetMinutes();}
- async void StartButton_Clicked(object s,EventArgs e){if(!await service.EnsurePermissionsAsync()){await DisplayAlert("الصلاحيات","فعّل صلاحية الإشعارات والتنبيهات الدقيقة، ثم أعد المحاولة.","حسنًا");return;}nextAt=DateTime.Now.AddMinutes(minutes);Preferences.Set("reminder_active",true);Preferences.Set("interval_minutes",minutes);Preferences.Set("next_alarm_ticks",nextAt.Ticks);service.Schedule(minutes,nextAt);StatusLabel.Text="التذكير يعمل";StartButton.Text="✓ التذكير نشط";StartTicker();}
- void StopButton_Clicked(object s,EventArgs e){service.Cancel();Preferences.Set("reminder_active",false);Preferences.Remove("next_alarm_ticks");timer?.Stop();CountdownLabel.Text="--:--";StatusLabel.Text="التذكير متوقف";StartButton.Text="▶ بدء التذكير";}
- void StartTicker(){timer?.Stop();timer=Dispatcher.CreateTimer();timer.Interval=TimeSpan.FromSeconds(1);timer.Tick+=(_,_)=>{var left=nextAt-DateTime.Now;if(left<=TimeSpan.Zero){nextAt=DateTime.Now.AddMinutes(minutes);Preferences.Set("next_alarm_ticks",nextAt.Ticks);left=nextAt-DateTime.Now;}CountdownLabel.Text=$"{Math.Max(0,(int)left.TotalMinutes):00}:{left.Seconds:00}";};timer.Start();}
+
+public partial class MainPage : ContentPage
+{
+    private readonly ReminderService _service;
+    private readonly IReadOnlyList<SoundOption> _soundOptions = SoundCatalog.All;
+
+    private int _minutes = ReminderSettingsStore.DefaultIntervalMinutes;
+    private int _repeatCount = ReminderSettingsStore.DefaultRepeatCount;
+    private float _volume = ReminderSettingsStore.DefaultVolume;
+    private string _selectedSoundId = SoundCatalog.DefaultSoundId;
+    private long _nextAlarmUtcMs;
+    private bool _isInitializing = true;
+    private IDispatcherTimer? _uiTimer;
+
+    public MainPage(ReminderService service)
+    {
+        InitializeComponent();
+        _service = service;
+
+        _service.StateChanged += OnServiceStateChanged;
+        _service.PreviewEnded += OnPreviewEnded;
+
+        SoundPicker.ItemsSource = _soundOptions.Select(s => s.DisplayName).ToList();
+        LoadFromSettings();
+        _isInitializing = false;
+    }
+
+    protected override void OnAppearing()
+    {
+        base.OnAppearing();
+        LoadFromSettings();
+        RefreshPermissionStatuses();
+    }
+
+    private void OnServiceStateChanged()
+    {
+        MainThread.BeginInvokeOnMainThread(() =>
+        {
+            LoadFromSettings();
+            RefreshPermissionStatuses();
+        });
+    }
+
+    private void OnPreviewEnded()
+    {
+        MainThread.BeginInvokeOnMainThread(UpdateAudioButtons);
+    }
+
+    private void LoadFromSettings()
+    {
+        _isInitializing = true;
+
+#if ANDROID
+        bool isActive = ReminderSettingsStore.GetIsActive();
+        _minutes = ReminderSettingsStore.GetIntervalMinutes();
+        _nextAlarmUtcMs = ReminderSettingsStore.GetNextAlarmUtcMs();
+        _selectedSoundId = ReminderSettingsStore.GetSelectedSoundId();
+        _volume = ReminderSettingsStore.GetVolume();
+        _repeatCount = ReminderSettingsStore.GetRepeatCount();
+        string customName = ReminderSettingsStore.GetCustomSoundName();
+        string customPath = ReminderSettingsStore.GetCustomSoundPath();
+#else
+        bool isActive = false;
+        string customName = string.Empty;
+        string customPath = string.Empty;
+#endif
+
+        UpdateIntervalDisplay();
+        UpdatePresetHighlights();
+
+        int soundIndex = 0;
+        for (int i = 0; i < _soundOptions.Count; i++)
+        {
+            if (_soundOptions[i].Id == _selectedSoundId)
+            {
+                soundIndex = i;
+                break;
+            }
+        }
+        SoundPicker.SelectedIndex = soundIndex;
+
+        if (!string.IsNullOrWhiteSpace(customName) && !string.IsNullOrWhiteSpace(customPath) && File.Exists(customPath))
+            CustomSoundLabel.Text = $"الملف المخصص: {customName}";
+        else
+            CustomSoundLabel.Text = "لا يوجد ملف مخصص مختار حالياً";
+
+        VolumeSlider.Value = _volume;
+        VolumeValueLabel.Text = $"{Math.Round(_volume * 100)}%";
+        RepeatCountLabel.Text = _repeatCount.ToString();
+
+        UpdateActiveStateUi(isActive);
+        UpdateAudioButtons();
+
+        _isInitializing = false;
+    }
+
+    private void UpdateActiveStateUi(bool isActive)
+    {
+        if (isActive)
+        {
+            StatusBadge.BackgroundColor = Color.FromArgb("#DCFCE7");
+            StatusLabel.Text = "يعمل";
+            StatusLabel.TextColor = Color.FromArgb("#15803D");
+            StartButton.Text = "✓ التذكير نشط";
+            StartButton.BackgroundColor = Color.FromArgb("#15803D");
+
+            if (_nextAlarmUtcMs > 0)
+            {
+                var nextLocal = DateTimeOffset.FromUnixTimeMilliseconds(_nextAlarmUtcMs).ToLocalTime();
+                NextTimeLabel.Text = $"التنبيه التالي: {nextLocal:hh:mm:ss tt}";
+            }
+            else
+            {
+                NextTimeLabel.Text = "التنبيه التالي: مجدول";
+            }
+
+            StartUiCountdownTimer();
+            UpdateCountdownLabel();
+        }
+        else
+        {
+            _uiTimer?.Stop();
+            StatusBadge.BackgroundColor = Color.FromArgb("#E2E8F0");
+            StatusLabel.Text = "متوقف";
+            StatusLabel.TextColor = Color.FromArgb("#334155");
+            StartButton.Text = "▶ بدء التذكير";
+            StartButton.BackgroundColor = Color.FromArgb("#1D4ED8");
+            CountdownLabel.Text = "--:--";
+            NextTimeLabel.Text = "التنبيه التالي: غير مجدول";
+        }
+    }
+
+    private void StartUiCountdownTimer()
+    {
+        if (_uiTimer is null)
+        {
+            _uiTimer = Dispatcher.CreateTimer();
+            _uiTimer.Interval = TimeSpan.FromSeconds(1);
+            _uiTimer.Tick += (_, _) => UpdateCountdownLabel();
+        }
+
+        if (!_uiTimer.IsRunning)
+            _uiTimer.Start();
+    }
+
+    private void UpdateCountdownLabel()
+    {
+#if ANDROID
+        long storedNext = ReminderSettingsStore.GetNextAlarmUtcMs();
+        if (storedNext > 0)
+            _nextAlarmUtcMs = storedNext;
+#endif
+        if (_nextAlarmUtcMs <= 0)
+        {
+            CountdownLabel.Text = "--:--";
+            return;
+        }
+
+        var remaining = DateTimeOffset.FromUnixTimeMilliseconds(_nextAlarmUtcMs) - DateTimeOffset.UtcNow;
+        if (remaining < TimeSpan.Zero)
+            remaining = TimeSpan.Zero;
+
+        if (remaining.TotalHours >= 1)
+            CountdownLabel.Text = $"{(int)remaining.TotalHours:00}:{remaining.Minutes:00}:{remaining.Seconds:00}";
+        else
+            CountdownLabel.Text = $"{remaining.Minutes:00}:{remaining.Seconds:00}";
+
+        var nextLocal = DateTimeOffset.FromUnixTimeMilliseconds(_nextAlarmUtcMs).ToLocalTime();
+        NextTimeLabel.Text = $"التنبيه التالي: {nextLocal:hh:mm:ss tt}";
+    }
+
+    private void UpdateIntervalDisplay()
+    {
+        SelectedIntervalLabel.Text = $"الفترة المختارة: {FormatArabicInterval(_minutes)}";
+    }
+
+    private static string FormatArabicInterval(int minutes)
+    {
+        if (minutes == 1) return "دقيقة واحدة";
+        if (minutes == 2) return "دقيقتان";
+        if (minutes <= 10) return $"{minutes} دقائق";
+        if (minutes < 60) return $"{minutes} دقيقة";
+
+        int h = minutes / 60;
+        int m = minutes % 60;
+        string hText = h == 1 ? "ساعة" : h == 2 ? "ساعتان" : h <= 10 ? $"{h} ساعات" : $"{h} ساعة";
+        if (m == 0) return hText;
+
+        string mText = m == 1 ? "دقيقة" : m == 2 ? "دقيقتين" : m <= 10 ? $"{m} دقائق" : $"{m} دقيقة";
+        return $"{hText} و{mText}";
+    }
+
+    private void UpdatePresetHighlights()
+    {
+        var map = new (Button Btn, int Mins)[]
+        {
+            (Preset1Btn, 1),
+            (Preset5Btn, 5),
+            (Preset10Btn, 10),
+            (Preset15Btn, 15),
+            (Preset30Btn, 30),
+            (Preset60Btn, 60)
+        };
+
+        foreach (var (btn, mins) in map)
+        {
+            bool selected = _minutes == mins;
+            btn.BackgroundColor = selected ? Color.FromArgb("#1D4ED8") : Color.FromArgb("#F1F5F9");
+            btn.TextColor = selected ? Colors.White : Color.FromArgb("#0F172A");
+        }
+    }
+
+    private void ApplyNewInterval(int minutes)
+    {
+        _minutes = ReminderSettingsStore.ClampInterval(minutes);
+#if ANDROID
+        ReminderSettingsStore.SetIntervalMinutes(_minutes);
+        bool isActive = ReminderSettingsStore.GetIsActive();
+        if (isActive)
+        {
+            var (_, nextUtcMs) = _service.StartReminder(_minutes);
+            _nextAlarmUtcMs = nextUtcMs;
+            UpdateActiveStateUi(true);
+        }
+#endif
+        UpdateIntervalDisplay();
+        UpdatePresetHighlights();
+    }
+
+    private void PresetButton_Clicked(object? sender, EventArgs e)
+    {
+        if (sender is Button btn && btn.CommandParameter is string s && int.TryParse(s, out int mins))
+            ApplyNewInterval(mins);
+    }
+
+    private async void CustomButton_Clicked(object? sender, EventArgs e)
+    {
+        int hours = 0;
+        int mins = 0;
+
+        if (!string.IsNullOrWhiteSpace(CustomHoursEntry.Text) && !int.TryParse(CustomHoursEntry.Text.Trim(), out hours))
+        {
+            await DisplayAlertAsync("قيمة غير صحيحة", "أدخل عدداً صحيحاً للساعات (0 إلى 23).", "حسناً");
+            return;
+        }
+
+        if (!string.IsNullOrWhiteSpace(CustomMinutesEntry.Text) && !int.TryParse(CustomMinutesEntry.Text.Trim(), out mins))
+        {
+            await DisplayAlertAsync("قيمة غير صحيحة", "أدخل عدداً صحيحاً للدقائق (0 إلى 59).", "حسناً");
+            return;
+        }
+
+        if (hours < 0 || hours > 24 || mins < 0 || mins > 59)
+        {
+            await DisplayAlertAsync("قيمة غير صحيحة", "الساعات من 0 إلى 24 والدقائق من 0 إلى 59.", "حسناً");
+            return;
+        }
+
+        int totalMinutes = hours * 60 + mins;
+        if (totalMinutes < ReminderSettingsStore.MinIntervalMinutes || totalMinutes > ReminderSettingsStore.MaxIntervalMinutes)
+        {
+            await DisplayAlertAsync("مدة غير صالحة", "يجب أن تكون المدة الإجمالية بين دقيقة واحدة و24 ساعة (1440 دقيقة).", "حسناً");
+            return;
+        }
+
+        ApplyNewInterval(totalMinutes);
+    }
+
+    private async void StartButton_Clicked(object? sender, EventArgs e)
+    {
+        if (!_service.HasNotificationPermission())
+        {
+            bool granted = await _service.RequestNotificationPermissionAsync();
+            RefreshPermissionStatuses();
+            if (!granted)
+            {
+                bool openSettings = await DisplayAlertAsync(
+                    "صلاحية الإشعارات مطلوبة",
+                    "يحتاج التطبيق إلى صلاحية الإشعارات لعرض إشعار التنبيه والتحكم بالصوت في الخلفية.",
+                    "فتح الإعدادات",
+                    "إلغاء");
+                if (openSettings)
+                    _service.OpenNotificationSettings();
+                return;
+            }
+        }
+
+        if (!_service.CanScheduleExactAlarms())
+        {
+            bool openExact = await DisplayAlertAsync(
+                "التنبيهات الدقيقة",
+                "لم يتم منح صلاحية التنبيهات الدقيقة (Exact Alarms). بدونها قد يتأخر التنبيه أو يتجمع حسب سياسة النظام. هل تريد فتح الإعدادات لتفعيلها؟",
+                "فتح الإعدادات",
+                "المتابعة بدونها");
+            if (openExact)
+            {
+                _service.OpenExactAlarmSettings();
+                return;
+            }
+        }
+
+        var (scheduledExact, nextUtcMs) = _service.StartReminder(_minutes);
+        _nextAlarmUtcMs = nextUtcMs;
+        UpdateActiveStateUi(true);
+        RefreshPermissionStatuses();
+
+        if (!scheduledExact)
+        {
+            await DisplayAlertAsync(
+                "تنبيه",
+                "تم تشغيل التذكير بوضع تقريبي لأن صلاحية التنبيهات الدقيقة غير مفعلة.",
+                "حسناً");
+        }
+    }
+
+    private void StopButton_Clicked(object? sender, EventArgs e)
+    {
+        _service.StopReminder();
+        _nextAlarmUtcMs = 0;
+        UpdateActiveStateUi(false);
+        UpdateAudioButtons();
+    }
+
+    private void StopAudioButton_Clicked(object? sender, EventArgs e)
+    {
+        _service.StopAlarmAudio();
+        UpdateAudioButtons();
+    }
+
+    private void SoundPicker_SelectedIndexChanged(object? sender, EventArgs e)
+    {
+        if (_isInitializing || SoundPicker.SelectedIndex < 0 || SoundPicker.SelectedIndex >= _soundOptions.Count)
+            return;
+
+        var selected = _soundOptions[SoundPicker.SelectedIndex];
+
+        if (selected.IsCustom)
+        {
+#if ANDROID
+            string path = ReminderSettingsStore.GetCustomSoundPath();
+            if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+            {
+                _ = PickCustomSoundAsync();
+                return;
+            }
+#endif
+        }
+
+        _selectedSoundId = selected.Id;
+#if ANDROID
+        ReminderSettingsStore.SetSelectedSoundId(_selectedSoundId);
+#endif
+    }
+
+    private async void PickSoundButton_Clicked(object? sender, EventArgs e)
+    {
+        await PickCustomSoundAsync();
+    }
+
+    private async Task PickCustomSoundAsync()
+    {
+        try
+        {
+            var audioFileTypes = new FilePickerFileType(new Dictionary<DevicePlatform, IEnumerable<string>>
+            {
+                { DevicePlatform.Android, new[] { "audio/mpeg", "audio/wav", "audio/x-wav", "audio/ogg", "audio/mp4", "audio/aac", "audio/*" } }
+            });
+
+            var result = await FilePicker.Default.PickAsync(new PickOptions
+            {
+                PickerTitle = "اختر ملف صوتي للتنبيه (MP3 أو WAV)",
+                FileTypes = audioFileTypes
+            });
+
+            if (result is null)
+            {
+                LoadFromSettings();
+                return;
+            }
+
+            var (success, _, error) = await _service.ImportCustomSoundAsync(result);
+            if (!success)
+            {
+                await DisplayAlertAsync("تعذر استيراد الصوت", error ?? "تأكد من أن الملف صوتي صالح.", "حسناً");
+                LoadFromSettings();
+                return;
+            }
+
+            LoadFromSettings();
+        }
+        catch (Exception ex)
+        {
+            await DisplayAlertAsync("خطأ", $"تعذر فتح منتقي الملفات: {ex.Message}", "حسناً");
+        }
+    }
+
+    private async void PreviewButton_Clicked(object? sender, EventArgs e)
+    {
+        if (_service.IsPreviewPlaying)
+        {
+            _service.StopPreview();
+            UpdateAudioButtons();
+            return;
+        }
+
+#if ANDROID
+        string customPath = ReminderSettingsStore.GetCustomSoundPath();
+#else
+        string customPath = string.Empty;
+#endif
+        bool started = _service.StartPreview(_selectedSoundId, customPath, _volume);
+        UpdateAudioButtons();
+
+        if (!started)
+            await DisplayAlertAsync("تعذر التشغيل", "تعذر تشغيل معاينة الصوت المختار.", "حسناً");
+    }
+
+    private void VolumeSlider_ValueChanged(object? sender, ValueChangedEventArgs e)
+    {
+        _volume = ReminderSettingsStore.ClampVolume((float)e.NewValue);
+        VolumeValueLabel.Text = $"{Math.Round(_volume * 100)}%";
+
+        if (_isInitializing)
+            return;
+
+#if ANDROID
+        ReminderSettingsStore.SetVolume(_volume);
+#endif
+    }
+
+    private void RepeatMinus_Clicked(object? sender, EventArgs e)
+    {
+        UpdateRepeatCount(_repeatCount - 1);
+    }
+
+    private void RepeatPlus_Clicked(object? sender, EventArgs e)
+    {
+        UpdateRepeatCount(_repeatCount + 1);
+    }
+
+    private void UpdateRepeatCount(int newCount)
+    {
+        _repeatCount = ReminderSettingsStore.ClampRepeatCount(newCount);
+        RepeatCountLabel.Text = _repeatCount.ToString();
+#if ANDROID
+        ReminderSettingsStore.SetRepeatCount(_repeatCount);
+#endif
+    }
+
+    private void UpdateAudioButtons()
+    {
+        bool previewing = _service.IsPreviewPlaying;
+        PreviewButton.Text = previewing ? "⏹ إيقاف المعاينة" : "🔊 معاينة الصوت";
+
+        bool playingAlarm = _service.IsAlarmAudioPlaying;
+        StopAudioButton.IsEnabled = playingAlarm || previewing;
+        StopAudioButton.Opacity = (playingAlarm || previewing) ? 1.0 : 0.55;
+    }
+
+    private void RefreshPermissionStatuses()
+    {
+        bool hasNotif = _service.HasNotificationPermission();
+        NotificationStatusLabel.Text = hasNotif ? "مفعّلة" : "غير مفعّلة (مطلوبة)";
+        NotificationStatusLabel.TextColor = hasNotif ? Color.FromArgb("#15803D") : Color.FromArgb("#B91C1C");
+        NotificationActionButton.Text = hasNotif ? "مفعّلة" : "تفعيل";
+        NotificationActionButton.BackgroundColor = hasNotif ? Color.FromArgb("#DCFCE7") : Color.FromArgb("#FEE2E2");
+        NotificationActionButton.TextColor = hasNotif ? Color.FromArgb("#15803D") : Color.FromArgb("#B91C1C");
+
+        bool canExact = _service.CanScheduleExactAlarms();
+        ExactAlarmStatusLabel.Text = canExact ? "مفعّلة" : "غير مفعّلة (قد يؤخر النظام التنبيه)";
+        ExactAlarmStatusLabel.TextColor = canExact ? Color.FromArgb("#15803D") : Color.FromArgb("#B45309");
+        ExactAlarmActionButton.Text = canExact ? "مراجعة" : "فتح الإعدادات";
+        ExactAlarmActionButton.BackgroundColor = canExact ? Color.FromArgb("#DCFCE7") : Color.FromArgb("#FEF3C7");
+        ExactAlarmActionButton.TextColor = canExact ? Color.FromArgb("#15803D") : Color.FromArgb("#B45309");
+
+        bool batteryOk = _service.IsIgnoringBatteryOptimizations();
+        BatteryStatusLabel.Text = batteryOk ? "مستثنى من قيود البطارية (ممتاز)" : "مقيّد — يُنصح بضبطه على «غير مقيد»";
+        BatteryStatusLabel.TextColor = batteryOk ? Color.FromArgb("#15803D") : Color.FromArgb("#B45309");
+        BatteryActionButton.Text = batteryOk ? "مراجعة" : "ضبط البطارية";
+        BatteryActionButton.BackgroundColor = batteryOk ? Color.FromArgb("#DCFCE7") : Color.FromArgb("#FEF3C7");
+        BatteryActionButton.TextColor = batteryOk ? Color.FromArgb("#15803D") : Color.FromArgb("#B45309");
+    }
+
+    private async void NotificationAction_Clicked(object? sender, EventArgs e)
+    {
+        if (!_service.HasNotificationPermission())
+        {
+            bool granted = await _service.RequestNotificationPermissionAsync();
+            RefreshPermissionStatuses();
+            if (!granted)
+                _service.OpenNotificationSettings();
+        }
+        else
+        {
+            _service.OpenNotificationSettings();
+        }
+    }
+
+    private void ExactAlarmAction_Clicked(object? sender, EventArgs e)
+    {
+        _service.OpenExactAlarmSettings();
+    }
+
+    private void BatteryAction_Clicked(object? sender, EventArgs e)
+    {
+        _service.OpenBatteryOptimizationSettings();
+    }
 }

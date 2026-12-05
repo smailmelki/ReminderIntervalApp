@@ -1,23 +1,349 @@
 <?xml version="1.0" encoding="utf-8" ?>
-<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui" xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml" x:Class="ReminderIntervalApp.MainPage" Title="تذكيري" FlowDirection="RightToLeft" BackgroundColor="{StaticResource PageBackground}">
- <ScrollView><VerticalStackLayout Padding="22" Spacing="18">
-  <Label Text="تذكير متكرر" FontSize="28" FontAttributes="Bold" TextColor="{StaticResource MainText}" HorizontalTextAlignment="Center"/>
-  <Label Text="حدد المدة التي تريد أن يتكرر فيها التنبيه" FontSize="14" TextColor="{StaticResource SecondaryText}" HorizontalTextAlignment="Center"/>
-  <Border BackgroundColor="{StaticResource CardBackground}" StrokeThickness="0" StrokeShape="RoundRectangle 22" Padding="20">
-   <VerticalStackLayout Spacing="12"><Label Text="مدة التذكير" FontAttributes="Bold" FontSize="17"/>
-    <Picker x:Name="IntervalPicker" Title="اختر المدة" SelectedIndexChanged="IntervalPicker_SelectedIndexChanged"/>
-    <Grid ColumnDefinitions="*,*" ColumnSpacing="10"><Entry x:Name="CustomMinutes" Placeholder="عدد الدقائق" Keyboard="Numeric" HorizontalTextAlignment="Center"/><Button Grid.Column="1" Text="مدة مخصصة" BackgroundColor="#E8EEFF" TextColor="#2563EB" Clicked="CustomButton_Clicked"/></Grid>
-    <Label x:Name="SelectedLabel" Text="المدة الحالية: 15 دقيقة" TextColor="{StaticResource SecondaryText}"/>
-   </VerticalStackLayout>
-  </Border>
-  <Border BackgroundColor="{StaticResource CardBackground}" StrokeThickness="0" StrokeShape="RoundRectangle 22" Padding="24">
-   <VerticalStackLayout Spacing="12"><Label Text="الوقت المتبقي" FontSize="16" HorizontalTextAlignment="Center" TextColor="{StaticResource SecondaryText}"/>
-    <Label x:Name="CountdownLabel" Text="--:--" FontSize="42" FontAttributes="Bold" HorizontalTextAlignment="Center" TextColor="{StaticResource MainText}"/>
-    <Label x:Name="StatusLabel" Text="التذكير متوقف" HorizontalTextAlignment="Center" TextColor="{StaticResource SecondaryText}"/>
-   </VerticalStackLayout>
-  </Border>
-  <Button x:Name="StartButton" Text="▶ بدء التذكير" FontSize="18" FontAttributes="Bold" HeightRequest="58" CornerRadius="16" BackgroundColor="{StaticResource Primary}" TextColor="White" Clicked="StartButton_Clicked"/>
-  <Button Text="■ إيقاف التذكير" FontSize="17" HeightRequest="54" CornerRadius="16" BackgroundColor="#E2E8F0" TextColor="#334155" Clicked="StopButton_Clicked"/>
-  <Label Text="يتطلب التنبيه السماح بالإشعارات والتنبيهات الدقيقة في إعدادات الهاتف." FontSize="12" TextColor="{StaticResource SecondaryText}" HorizontalTextAlignment="Center"/>
- </VerticalStackLayout></ScrollView>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             x:Class="ReminderIntervalApp.MainPage"
+             Title="تذكيري"
+             FlowDirection="RightToLeft"
+             BackgroundColor="{StaticResource PageBackground}">
+
+    <ScrollView>
+        <VerticalStackLayout Padding="16,14,16,28" Spacing="14">
+
+            <!-- Header & Countdown Card -->
+            <Border BackgroundColor="{StaticResource CardBackground}"
+                    Stroke="{StaticResource BorderSubtle}"
+                    StrokeThickness="1"
+                    StrokeShape="RoundRectangle 20"
+                    Padding="18">
+                <VerticalStackLayout Spacing="12">
+                    <Grid ColumnDefinitions="*,Auto" VerticalOptions="Center">
+                        <VerticalStackLayout Spacing="2">
+                            <Label Text="تذكيري"
+                                   FontSize="24"
+                                   FontAttributes="Bold"
+                                   TextColor="{StaticResource MainText}" />
+                            <Label Text="منبه صوتي متكرر في الخلفية"
+                                   FontSize="13"
+                                   TextColor="{StaticResource SecondaryText}" />
+                        </VerticalStackLayout>
+
+                        <Border x:Name="StatusBadge"
+                                Grid.Column="1"
+                                BackgroundColor="#E2E8F0"
+                                StrokeThickness="0"
+                                StrokeShape="RoundRectangle 14"
+                                Padding="14,6"
+                                VerticalOptions="Center">
+                            <Label x:Name="StatusLabel"
+                                   Text="متوقف"
+                                   FontSize="13"
+                                   FontAttributes="Bold"
+                                   TextColor="#334155" />
+                        </Border>
+                    </Grid>
+
+                    <BoxView HeightRequest="1" Color="{StaticResource BorderSubtle}" />
+
+                    <Label Text="الوقت المتبقي للتنبيه التالي"
+                           FontSize="13"
+                           TextColor="{StaticResource MutedText}"
+                           HorizontalTextAlignment="Center" />
+
+                    <Label x:Name="CountdownLabel"
+                           Text="--:--"
+                           FontSize="44"
+                           FontAttributes="Bold"
+                           TextColor="{StaticResource MainText}"
+                           HorizontalTextAlignment="Center" />
+
+                    <Label x:Name="SelectedIntervalLabel"
+                           Text="الفترة المختارة: 15 دقيقة"
+                           FontSize="14"
+                           FontAttributes="Bold"
+                           TextColor="{StaticResource Primary}"
+                           HorizontalTextAlignment="Center" />
+
+                    <Label x:Name="NextTimeLabel"
+                           Text="التنبيه التالي: غير مجدول"
+                           FontSize="13"
+                           TextColor="{StaticResource SecondaryText}"
+                           HorizontalTextAlignment="Center" />
+
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="10" Margin="0,4,0,0">
+                        <Button x:Name="StartButton"
+                                Grid.Column="0"
+                                Text="▶ بدء التذكير"
+                                FontSize="16"
+                                FontAttributes="Bold"
+                                HeightRequest="52"
+                                CornerRadius="14"
+                                BackgroundColor="{StaticResource Primary}"
+                                TextColor="White"
+                                Clicked="StartButton_Clicked" />
+
+                        <Button x:Name="StopButton"
+                                Grid.Column="1"
+                                Text="■ إيقاف التذكير"
+                                FontSize="15"
+                                FontAttributes="Bold"
+                                HeightRequest="52"
+                                CornerRadius="14"
+                                BackgroundColor="#E2E8F0"
+                                TextColor="#334155"
+                                Clicked="StopButton_Clicked" />
+                    </Grid>
+
+                    <Button x:Name="StopAudioButton"
+                            Text="🔇 إيقاف الصوت فوراً"
+                            FontSize="15"
+                            FontAttributes="Bold"
+                            HeightRequest="46"
+                            CornerRadius="12"
+                            BackgroundColor="{StaticResource DangerSoft}"
+                            TextColor="{StaticResource Danger}"
+                            Clicked="StopAudioButton_Clicked" />
+                </VerticalStackLayout>
+            </Border>
+
+            <!-- Interval Selection Card -->
+            <Border BackgroundColor="{StaticResource CardBackground}"
+                    Stroke="{StaticResource BorderSubtle}"
+                    StrokeThickness="1"
+                    StrokeShape="RoundRectangle 20"
+                    Padding="18">
+                <VerticalStackLayout Spacing="12">
+                    <Label Text="الفترة الزمنية"
+                           FontSize="17"
+                           FontAttributes="Bold"
+                           TextColor="{StaticResource MainText}" />
+
+                    <Grid ColumnDefinitions="*,*,*"
+                          RowDefinitions="Auto,Auto"
+                          ColumnSpacing="8"
+                          RowSpacing="8">
+                        <Button x:Name="Preset1Btn" Grid.Row="0" Grid.Column="0" Text="1 دقيقة" HeightRequest="42" CornerRadius="10" FontSize="13" Clicked="PresetButton_Clicked" CommandParameter="1" />
+                        <Button x:Name="Preset5Btn" Grid.Row="0" Grid.Column="1" Text="5 دقائق" HeightRequest="42" CornerRadius="10" FontSize="13" Clicked="PresetButton_Clicked" CommandParameter="5" />
+                        <Button x:Name="Preset10Btn" Grid.Row="0" Grid.Column="2" Text="10 دقائق" HeightRequest="42" CornerRadius="10" FontSize="13" Clicked="PresetButton_Clicked" CommandParameter="10" />
+                        <Button x:Name="Preset15Btn" Grid.Row="1" Grid.Column="0" Text="15 دقيقة" HeightRequest="42" CornerRadius="10" FontSize="13" Clicked="PresetButton_Clicked" CommandParameter="15" />
+                        <Button x:Name="Preset30Btn" Grid.Row="1" Grid.Column="1" Text="30 دقيقة" HeightRequest="42" CornerRadius="10" FontSize="13" Clicked="PresetButton_Clicked" CommandParameter="30" />
+                        <Button x:Name="Preset60Btn" Grid.Row="1" Grid.Column="2" Text="ساعة" HeightRequest="42" CornerRadius="10" FontSize="13" Clicked="PresetButton_Clicked" CommandParameter="60" />
+                    </Grid>
+
+                    <BoxView HeightRequest="1" Color="{StaticResource BorderSubtle}" />
+
+                    <Label Text="فترة مخصصة (ساعات ودقائق)"
+                           FontSize="13"
+                           TextColor="{StaticResource SecondaryText}" />
+
+                    <Grid ColumnDefinitions="*,*,Auto" ColumnSpacing="8" VerticalOptions="Center">
+                        <VerticalStackLayout Grid.Column="0" Spacing="2">
+                            <Entry x:Name="CustomHoursEntry"
+                                   Placeholder="ساعات (0)"
+                                   Keyboard="Numeric"
+                                   HorizontalTextAlignment="Center"
+                                   TextColor="{StaticResource MainText}" />
+                        </VerticalStackLayout>
+
+                        <VerticalStackLayout Grid.Column="1" Spacing="2">
+                            <Entry x:Name="CustomMinutesEntry"
+                                   Placeholder="دقائق (1-59)"
+                                   Keyboard="Numeric"
+                                   HorizontalTextAlignment="Center"
+                                   TextColor="{StaticResource MainText}" />
+                        </VerticalStackLayout>
+
+                        <Button Grid.Column="2"
+                                Text="تطبيق"
+                                HeightRequest="44"
+                                Padding="16,0"
+                                CornerRadius="10"
+                                BackgroundColor="{StaticResource PrimarySoft}"
+                                TextColor="{StaticResource Primary}"
+                                FontAttributes="Bold"
+                                Clicked="CustomButton_Clicked" />
+                    </Grid>
+                </VerticalStackLayout>
+            </Border>
+
+            <!-- Sound Settings Card -->
+            <Border BackgroundColor="{StaticResource CardBackground}"
+                    Stroke="{StaticResource BorderSubtle}"
+                    StrokeThickness="1"
+                    StrokeShape="RoundRectangle 20"
+                    Padding="18">
+                <VerticalStackLayout Spacing="12">
+                    <Label Text="صوت التنبيه"
+                           FontSize="17"
+                           FontAttributes="Bold"
+                           TextColor="{StaticResource MainText}" />
+
+                    <Picker x:Name="SoundPicker"
+                            Title="اختر صوت التنبيه"
+                            TextColor="{StaticResource MainText}"
+                            SelectedIndexChanged="SoundPicker_SelectedIndexChanged" />
+
+                    <Label x:Name="CustomSoundLabel"
+                           Text="لا يوجد ملف مخصص مختار حالياً"
+                           FontSize="12"
+                           TextColor="{StaticResource MutedText}" />
+
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                        <Button Grid.Column="0"
+                                Text="📁 صوت من الهاتف"
+                                HeightRequest="44"
+                                CornerRadius="12"
+                                FontSize="13"
+                                BackgroundColor="#F1F5F9"
+                                TextColor="{StaticResource MainText}"
+                                Clicked="PickSoundButton_Clicked" />
+
+                        <Button x:Name="PreviewButton"
+                                Grid.Column="1"
+                                Text="🔊 معاينة الصوت"
+                                HeightRequest="44"
+                                CornerRadius="12"
+                                FontSize="13"
+                                FontAttributes="Bold"
+                                BackgroundColor="{StaticResource PrimarySoft}"
+                                TextColor="{StaticResource Primary}"
+                                Clicked="PreviewButton_Clicked" />
+                    </Grid>
+
+                    <BoxView HeightRequest="1" Color="{StaticResource BorderSubtle}" />
+
+                    <Grid ColumnDefinitions="*,Auto">
+                        <Label Text="مستوى صوت التنبيه"
+                               FontSize="14"
+                               TextColor="{StaticResource MainText}"
+                               VerticalOptions="Center" />
+                        <Label x:Name="VolumeValueLabel"
+                               Grid.Column="1"
+                               Text="85%"
+                               FontSize="14"
+                               FontAttributes="Bold"
+                               TextColor="{StaticResource Primary}"
+                               VerticalOptions="Center" />
+                    </Grid>
+
+                    <Slider x:Name="VolumeSlider"
+                            Minimum="0.05"
+                            Maximum="1.0"
+                            Value="0.85"
+                            MinimumTrackColor="{StaticResource Primary}"
+                            ThumbColor="{StaticResource Primary}"
+                            ValueChanged="VolumeSlider_ValueChanged" />
+
+                    <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8" VerticalOptions="Center">
+                        <Label Grid.Column="0"
+                               Text="عدد مرات تكرار الصوت"
+                               FontSize="14"
+                               TextColor="{StaticResource MainText}"
+                               VerticalOptions="Center" />
+
+                        <Button Grid.Column="1"
+                                Text="-"
+                                WidthRequest="40"
+                                HeightRequest="38"
+                                CornerRadius="10"
+                                BackgroundColor="#F1F5F9"
+                                TextColor="{StaticResource MainText}"
+                                FontAttributes="Bold"
+                                Clicked="RepeatMinus_Clicked" />
+
+                        <Label x:Name="RepeatCountLabel"
+                               Grid.Column="2"
+                               Text="2"
+                               WidthRequest="32"
+                               FontSize="16"
+                               FontAttributes="Bold"
+                               HorizontalTextAlignment="Center"
+                               VerticalTextAlignment="Center"
+                               TextColor="{StaticResource Primary}" />
+
+                        <Button Grid.Column="3"
+                                Text="+"
+                                WidthRequest="40"
+                                HeightRequest="38"
+                                CornerRadius="10"
+                                BackgroundColor="#F1F5F9"
+                                TextColor="{StaticResource MainText}"
+                                FontAttributes="Bold"
+                                Clicked="RepeatPlus_Clicked" />
+                    </Grid>
+                </VerticalStackLayout>
+            </Border>
+
+            <!-- Permissions & Background Reliability Card -->
+            <Border BackgroundColor="{StaticResource CardBackground}"
+                    Stroke="{StaticResource BorderSubtle}"
+                    StrokeThickness="1"
+                    StrokeShape="RoundRectangle 20"
+                    Padding="18">
+                <VerticalStackLayout Spacing="10">
+                    <Label Text="الصلاحيات والعمل في الخلفية"
+                           FontSize="17"
+                           FontAttributes="Bold"
+                           TextColor="{StaticResource MainText}" />
+
+                    <!-- Notifications Permission -->
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                        <VerticalStackLayout Grid.Column="0" Spacing="1">
+                            <Label Text="صلاحية الإشعارات" FontSize="14" FontAttributes="Bold" TextColor="{StaticResource MainText}" />
+                            <Label x:Name="NotificationStatusLabel" Text="جاري الفحص..." FontSize="12" TextColor="{StaticResource MutedText}" />
+                        </VerticalStackLayout>
+                        <Button x:Name="NotificationActionButton"
+                                Grid.Column="1"
+                                Text="تفعيل"
+                                HeightRequest="36"
+                                CornerRadius="10"
+                                FontSize="12"
+                                Padding="12,0"
+                                Clicked="NotificationAction_Clicked" />
+                    </Grid>
+
+                    <!-- Exact Alarm Permission -->
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                        <VerticalStackLayout Grid.Column="0" Spacing="1">
+                            <Label Text="التنبيهات الدقيقة (Alarm)" FontSize="14" FontAttributes="Bold" TextColor="{StaticResource MainText}" />
+                            <Label x:Name="ExactAlarmStatusLabel" Text="جاري الفحص..." FontSize="12" TextColor="{StaticResource MutedText}" />
+                        </VerticalStackLayout>
+                        <Button x:Name="ExactAlarmActionButton"
+                                Grid.Column="1"
+                                Text="فتح الإعدادات"
+                                HeightRequest="36"
+                                CornerRadius="10"
+                                FontSize="12"
+                                Padding="12,0"
+                                Clicked="ExactAlarmAction_Clicked" />
+                    </Grid>
+
+                    <!-- Battery Optimization -->
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                        <VerticalStackLayout Grid.Column="0" Spacing="1">
+                            <Label Text="تحسين البطارية (Samsung / Android)" FontSize="14" FontAttributes="Bold" TextColor="{StaticResource MainText}" />
+                            <Label x:Name="BatteryStatusLabel" Text="جاري الفحص..." FontSize="12" TextColor="{StaticResource MutedText}" />
+                        </VerticalStackLayout>
+                        <Button x:Name="BatteryActionButton"
+                                Grid.Column="1"
+                                Text="ضبط البطارية"
+                                HeightRequest="36"
+                                CornerRadius="10"
+                                FontSize="12"
+                                Padding="12,0"
+                                Clicked="BatteryAction_Clicked" />
+                    </Grid>
+
+                    <Border BackgroundColor="{StaticResource WarningSoft}"
+                            StrokeThickness="0"
+                            StrokeShape="RoundRectangle 12"
+                            Padding="12">
+                        <Label Text="ملاحظة مهمة لأجهزة Samsung وAndroid: للحصول على أدق تنبيه عند إطفاء الشاشة، اجعل البطارية «غير مقيد» للتطبيق وفعّل التنبيهات الدقيقة. في حال استخدام «إيقاف إجباري / Force Stop» من إعدادات النظام، تتوقف جميع التنبيهات تلقائياً ويلزم فتح التطبيق وتشغيل التذكير يدوياً."
+                               FontSize="12"
+                               TextColor="{StaticResource Warning}" />
+                    </Border>
+                </VerticalStackLayout>
+            </Border>
+
+        </VerticalStackLayout>
+    </ScrollView>
 </ContentPage>

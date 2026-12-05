@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 456 456" width="456" height="456">
+  <!-- Outer circular interval/repeat ring (safe zone) -->
+  <circle cx="228" cy="228" r="118" fill="none" stroke="#93C5FD" stroke-width="10" stroke-linecap="round" stroke-dasharray="190 48 190 48" opacity="0.85" />
+  <!-- Top & bottom subtle clock ticks -->
+  <circle cx="228" cy="110" r="6" fill="#FBBF24" />
+  <circle cx="228" cy="346" r="6" fill="#FBBF24" />
+
+  <!-- Sound waves (left and right) -->
+  <path d="M 142 198 A 42 42 0 0 0 142 252" fill="none" stroke="#FBBF24" stroke-width="10" stroke-linecap="round" />
+  <path d="M 314 198 A 42 42 0 0 1 314 252" fill="none" stroke="#FBBF24" stroke-width="10" stroke-linecap="round" />
+
+  <!-- Alarm Bell body -->
+  <path d="M 228 144 C 194 144 170 170 170 205 L 170 245 L 154 268 C 151 273 154 280 160 280 L 296 280 C 302 280 305 273 302 268 L 286 245 L 286 205 C 286 170 262 144 228 144 Z" fill="#FFFFFF" />
+
+  <!-- Bell top knob -->
+  <circle cx="228" cy="136" r="10" fill="#FFFFFF" />
+
+  <!-- Bell clapper -->
+  <path d="M 208 286 A 20 20 0 0 0 248 286 Z" fill="#FBBF24" />
+</svg>

@@ -1,10 +1,11 @@
 using Android.App;
 using Android.Content;
+using ReminderIntervalApp.Services;
 
 namespace ReminderIntervalApp.Platforms.Android;
 
-[BroadcastReceiver(Enabled = true, Exported = true)]
-[Android.App.IntentFilter(new[] { Intent.ActionBootCompleted })]
+[BroadcastReceiver(Name = "com.melki.reminderinterval.BootReceiver", Enabled = true, Exported = true)]
+[IntentFilter(new[] { Intent.ActionBootCompleted, Intent.ActionMyPackageReplaced })]
 public class BootReceiver : BroadcastReceiver
 {
     public override void OnReceive(Context? context, Intent? intent)
@@ -12,17 +13,20 @@ public class BootReceiver : BroadcastReceiver
         if (context is null)
             return;
 
-        var preferences = context.GetSharedPreferences("Microsoft.Maui.Essentials", FileCreationMode.Private);
-        if (preferences?.GetBoolean("reminder_active", false) != true)
+        if (!ReminderSettingsStore.GetIsActive(context))
             return;
 
-        int minutes = Math.Max(1, preferences.GetInt("interval_minutes", 15));
-        long ticks = preferences.GetLong("next_alarm_ticks", 0);
+        int minutes = ReminderSettingsStore.GetIntervalMinutes(context);
+        long nowUtcMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        long nextUtcMs = ReminderSettingsStore.GetNextAlarmUtcMs(context);
 
-        var next = ticks > 0 ? new DateTime(ticks) : DateTime.Now.AddMinutes(minutes);
-        if (next <= DateTime.Now)
-            next = DateTime.Now.AddMinutes(minutes);
+        if (nextUtcMs <= nowUtcMs)
+        {
+            nextUtcMs = ReminderSettingsStore.ComputeNextUtcMs(minutes);
+            ReminderSettingsStore.SetNextAlarmUtcMs(nextUtcMs, context);
+        }
 
-        ReminderAlarm.Schedule(context, new DateTimeOffset(next));
+        ReminderAlarm.Schedule(context, nextUtcMs);
+        ReminderSettingsStore.NotifyStateChanged(context);
     }
 }
