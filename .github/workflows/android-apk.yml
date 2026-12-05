@@ -70,11 +70,11 @@ jobs:
         run: |
           set -euo pipefail
 
-          dotnet publish ReminderIntervalApp.csproj -c Release -f net10.0-android -p:AndroidPackageFormat=apk \
-            -p:AndroidKeyStore=true \
-            -p:AndroidSigningKeyStore="$RUNNER_TEMP/ReminderIntervalApp.keystore" \
-            -p:AndroidSigningStorePass="$ANDROID_KEYSTORE_PASSWORD" \
-            -p:AndroidSigningKeyAlias="$ANDROID_KEY_ALIAS" \
+          dotnet publish ReminderIntervalApp.csproj -c Release -f net10.0-android -p:AndroidPackageFormat=apk \\
+            -p:AndroidKeyStore=true \\
+            -p:AndroidSigningKeyStore="$RUNNER_TEMP/ReminderIntervalApp.keystore" \\
+            -p:AndroidSigningStorePass="$ANDROID_KEYSTORE_PASSWORD" \\
+            -p:AndroidSigningKeyAlias="$ANDROID_KEY_ALIAS" \\
             -p:AndroidSigningKeyPass="$ANDROID_KEY_PASSWORD"
 
       - name: Verify APK signature and certificate
@@ -82,11 +82,13 @@ jobs:
         run: |
           set -euo pipefail
 
-          mapfile -t apks < <(find . -type f -path '*/bin/Release/net10.0-android/publish/*.apk' -print)
+          # MAUI may emit both the regular APK and the explicitly signed APK.
+          # Verify only the signed output to avoid treating the extra APK as an error.
+          mapfile -t apks < <(find . -type f -path '*/bin/Release/net10.0-android/publish/*-Signed.apk' -print)
 
           if [ "${#apks[@]}" -ne 1 ]; then
-            echo "::error::Expected exactly one published APK, found ${#apks[@]}."
-            printf '%s\n' "${apks[@]}"
+            echo "::error::Expected exactly one signed APK, found ${#apks[@]}."
+            printf '%s\\n' "${apks[@]}"
             exit 1
           fi
 
@@ -99,9 +101,9 @@ jobs:
           fi
 
           SIGNATURE_REPORT="$("$APKSIGNER" verify --verbose --print-certs "$APK_PATH")"
-          printf '%s\n' "$SIGNATURE_REPORT"
+          printf '%s\\n' "$SIGNATURE_REPORT"
 
-          ACTUAL_CERT="$(printf '%s\n' "$SIGNATURE_REPORT" | awk -F': ' '/Signer #1 certificate SHA-256 digest:/ {print tolower($2); exit}' | tr -d ':')"
+          ACTUAL_CERT="$(printf '%s\\n' "$SIGNATURE_REPORT" | awk -F': ' '/Signer #1 certificate SHA-256 digest:/ {print tolower($2); exit}' | tr -d ':')"
           EXPECTED_CERT="8df5306937c469bfd2348632e965e58432c9873a944bccc8efe74d7316f48cc5"
 
           if [ -z "$ACTUAL_CERT" ]; then
@@ -110,7 +112,7 @@ jobs:
           fi
 
           if [ "$ACTUAL_CERT" != "$EXPECTED_CERT" ]; then
-            echo "::error::APK certificate fingerprint does not match the newly created release keystore."
+            echo "::error::APK certificate fingerprint does not match the configured release keystore."
             echo "Expected: $EXPECTED_CERT"
             echo "Actual:   $ACTUAL_CERT"
             exit 1
@@ -123,5 +125,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ReminderIntervalApp-APK-Signed
-          path: '**/bin/Release/net10.0-android/publish/*.apk'
+          path: '**/bin/Release/net10.0-android/publish/*-Signed.apk'
           if-no-files-found: error
