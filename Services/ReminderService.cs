@@ -320,39 +320,91 @@ public sealed class ReminderService : IDisposable
     public async Task<(bool Success, string? SavedPath, string? ErrorMessage)> ImportCustomSoundAsync(FileResult file)
     {
 #if ANDROID
+        string? temporaryPath = null;
+        string? newPath = null;
+        bool settingsUpdated = false;
+
         try
         {
-            string ext = Path.GetExtension(file.FileName);
-            if (string.IsNullOrWhiteSpace(ext))
+            string ext = Path.GetExtension(file.FileName).ToLowerInvariant();
+            if (string.IsNullOrWhiteSpace(ext) || !ext.Skip(1).All(char.IsLetterOrDigit))
                 ext = ".mp3";
 
             string destDir = FileSystem.AppDataDirectory;
-            // Remove previous custom audio files to avoid clutter
-            foreach (var oldFile in Directory.GetFiles(destDir, "custom_reminder_sound*"))
-            {
-                try { File.Delete(oldFile); } catch { }
-            }
+            Directory.CreateDirectory(destDir);
 
-            string destPath = Path.Combine(destDir, $"custom_reminder_sound{ext.ToLowerInvariant()}");
+            // Import to a unique temporary file while keeping the current sound intact.
+            string fileId = Guid.NewGuid().ToString("N");
+            temporaryPath = Path.Combine(destDir, $"import_{fileId}{ext}");
+            newPath = Path.Combine(destDir, $"custom_reminder_sound_{fileId}{ext}");
 
             await using (var src = await file.OpenReadAsync())
-            await using (var dst = File.Create(destPath))
+            await using (var dst = new FileStream(temporaryPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
                 await src.CopyToAsync(dst);
+                await dst.FlushAsync();
             }
 
-            // Validate that Android MediaPlayer can decode this audio file
-            using var testPlayer = new MediaPlayer();
-            testPlayer.SetDataSource(destPath);
-            testPlayer.Prepare();
-            testPlayer.Release();
+            var fileInfo = new FileInfo(temporaryPath);
+            if (!fileInfo.Exists || fileInfo.Length == 0)
+                throw new InvalidDataException("الملف الصوتي فارغ أو غير صالح.");
 
-            ReminderSettingsStore.SetCustomSound(destPath, file.FileName);
-            return (true, destPath, null);
+            // Validate the imported audio before changing the saved settings.
+            using (var testPlayer = new MediaPlayer())
+            {
+                testPlayer.SetDataSource(temporaryPath);
+                testPlayer.Prepare();
+
+                if (testPlayer.Duration <= 0)
+                    throw new InvalidDataException("تعذر تحديد مدة الملف الصوتي.");
+            }
+
+            // Promote the validated file, then atomically switch the stored selection.
+            File.Move(temporaryPath, newPath);
+            temporaryPath = null;
+
+            ReminderSettingsStore.SetCustomSound(newPath, file.FileName);
+            settingsUpdated = true;
+
+            // Remove previous imports only after the new path has been saved.
+            foreach (var oldFile in Directory.GetFiles(destDir, "custom_reminder_sound*"))
+            {
+                if (string.Equals(oldFile, newPath, StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                try { File.Delete(oldFile); }
+                catch
+                {
+                    // Cleanup failure must not undo a successful import.
+                }
+            }
+
+            return (true, newPath, null);
         }
         catch (Exception ex)
         {
-            return (false, null, $"تعذر قراءة الملف الصوتي المحدد: {ex.Message}");
+            // On failure, leave the previously selected sound untouched.
+            if (!settingsUpdated && !string.IsNullOrWhiteSpace(newPath))
+            {
+                try
+                {
+                    if (File.Exists(newPath))
+                        File.Delete(newPath);
+                }
+                catch { }
+            }
+
+            if (!string.IsNullOrWhiteSpace(temporaryPath))
+            {
+                try
+                {
+                    if (File.Exists(temporaryPath))
+                        File.Delete(temporaryPath);
+                }
+                catch { }
+            }
+
+            return (false, null, $"تعذر استيراد الملف الصوتي: {ex.Message}");
         }
 #else
         return await Task.FromResult((false, (string?)null, "غير مدعوم على هذه المنصة."));

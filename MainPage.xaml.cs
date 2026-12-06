@@ -15,7 +15,6 @@ public partial class MainPage : ContentPage
     private string _selectedSoundId = SoundCatalog.DefaultSoundId;
     private long _nextAlarmUtcMs;
     private bool _isInitializing = true;
-    private bool _didStartupUpdateCheck;
     private string? _pendingUpdateApkUrl;
     private IDispatcherTimer? _uiTimer;
 
@@ -40,11 +39,6 @@ public partial class MainPage : ContentPage
         LoadFromSettings();
         RefreshPermissionStatuses();
 
-        if (!_didStartupUpdateCheck)
-        {
-            _didStartupUpdateCheck = true;
-            _ = CheckForUpdateSilentlyAsync();
-        }
     }
 
     private void OnServiceStateChanged()
@@ -519,15 +513,6 @@ public partial class MainPage : ContentPage
     private void BatteryAction_Clicked(object? sender, EventArgs e)
     {
         _service.OpenBatteryOptimizationSettings();
-    }
-
-    private async Task CheckForUpdateSilentlyAsync()
-    {
-        var result = await _updateService.CheckForUpdateAsync();
-        if (!result.HasUpdate || string.IsNullOrWhiteSpace(result.ApkDownloadUrl))
-            return;
-
-        MainThread.BeginInvokeOnMainThread(() => ApplyUpdateFoundUi(result));
     }
 
     private async void CheckUpdateButton_Clicked(object? sender, EventArgs e)

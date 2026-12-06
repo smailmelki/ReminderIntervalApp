@@ -2,7 +2,7 @@ name: Build Android APK
 
 on:
   push:
-    branches: [main]
+    branches: [main, development]
   workflow_dispatch:
 
 permissions:
@@ -80,7 +80,7 @@ jobs:
 
           if [ "${#apks[@]}" -ne 1 ]; then
             echo "::error::Expected exactly one signed APK, found ${#apks[@]}."
-            printf '%s\n' "${apks[@]}"
+            printf '%s\\n' "${apks[@]}"
             exit 1
           fi
 
@@ -93,9 +93,9 @@ jobs:
           fi
 
           SIGNATURE_REPORT="$("$APKSIGNER" verify --verbose --print-certs "$APK_PATH")"
-          printf '%s\n' "$SIGNATURE_REPORT"
+          printf '%s\\n' "$SIGNATURE_REPORT"
 
-          ACTUAL_CERT="$(printf '%s\n' "$SIGNATURE_REPORT" | awk '/certificate SHA-256 digest:/ {print tolower($NF); exit}' | tr -d ':')"
+          ACTUAL_CERT="$(printf '%s\\n' "$SIGNATURE_REPORT" | awk '/certificate SHA-256 digest:/ {print tolower($NF); exit}' | tr -d ':')"
           EXPECTED_CERT="8df5306937c469bfd2348632e965e58432c9873a944bccc8efe74d7316f48cc5"
 
           if [ -z "$ACTUAL_CERT" ]; then
@@ -121,13 +121,13 @@ jobs:
           if-no-files-found: error
 
       - name: Publish GitHub Release
-        if: github.event_name == 'workflow_dispatch'
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, 'Release v1.0.3')))
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.2
-          name: تذكيري v1.0.2
+          tag_name: v1.0.3
+          name: تذكيري v1.0.3
           body: |
-            ## تذكيري v1.0.2
+            ## تذكيري v1.0.3
 
             - إصدار Android جديد.
             - ملف APK موقّع بشهادة الإصدار المعتمدة.
