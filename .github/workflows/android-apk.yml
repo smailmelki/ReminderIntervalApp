@@ -124,10 +124,10 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.2
-          name: تذكيري v1.0.2
+          tag_name: v1.0.3
+          name: تذكيري v1.0.3
           body: |
-            ## تذكيري v1.0.2
+            ## تذكيري v1.0.3
 
             - إصدار Android جديد.
             - ملف APK موقّع بشهادة الإصدار المعتمدة.
