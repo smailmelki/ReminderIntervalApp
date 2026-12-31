@@ -16,13 +16,22 @@ public class BootReceiver : BroadcastReceiver
         if (!ReminderSettingsStore.GetIsActive(context))
             return;
 
-        int minutes = ReminderSettingsStore.GetIntervalMinutes(context);
-        long nowUtcMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        var nowUtc = DateTimeOffset.UtcNow;
+        long nowUtcMs = nowUtc.ToUnixTimeMilliseconds();
         long nextUtcMs = ReminderSettingsStore.GetNextAlarmUtcMs(context);
+        bool windowEnabled = ReminderSettingsStore.GetActiveWindowEnabled(context);
+        int startMinutes = ReminderSettingsStore.GetActiveWindowStartMinutes(context);
+        int endMinutes = ReminderSettingsStore.GetActiveWindowEndMinutes(context);
 
-        if (nextUtcMs <= nowUtcMs)
+        bool nextOutsideWindow = !ReminderSettingsStore.IsWithinActiveWindowAtUtc(
+            nextUtcMs, windowEnabled, startMinutes, endMinutes, TimeZoneInfo.Local);
+
+        if (nextUtcMs <= nowUtcMs || nextOutsideWindow)
         {
-            nextUtcMs = ReminderSettingsStore.ComputeNextUtcMs(minutes);
+            nextUtcMs = ReminderSettingsStore.ComputeNextUtcMsFromSettings(
+                context,
+                fromUtc: nowUtc,
+                alignStartIfCurrentlyOutside: true);
             ReminderSettingsStore.SetNextAlarmUtcMs(nextUtcMs, context);
         }
 

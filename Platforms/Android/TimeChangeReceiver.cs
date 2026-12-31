@@ -17,14 +17,29 @@ public class TimeChangeReceiver : BroadcastReceiver
             return;
 
         int minutes = ReminderSettingsStore.GetIntervalMinutes(context);
-        long nowUtcMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        bool windowEnabled = ReminderSettingsStore.GetActiveWindowEnabled(context);
+        int startMinutes = ReminderSettingsStore.GetActiveWindowStartMinutes(context);
+        int endMinutes = ReminderSettingsStore.GetActiveWindowEndMinutes(context);
+        var nowUtc = DateTimeOffset.UtcNow;
+        long nowUtcMs = nowUtc.ToUnixTimeMilliseconds();
         long nextUtcMs = ReminderSettingsStore.GetNextAlarmUtcMs(context);
-        long maxAllowedUtcMs = nowUtcMs + (minutes + 1L) * 60_000L;
+        bool timezoneChanged = intent?.Action == Intent.ActionTimezoneChanged;
 
-        // If system clock jumped past the scheduled time or too far into the future, reschedule cleanly
-        if (nextUtcMs <= nowUtcMs || nextUtcMs > maxAllowedUtcMs)
+        bool hasActiveWindow = windowEnabled && !ReminderSettingsStore.IsFullDayWindow(startMinutes, endMinutes);
+        long maxAllowedUtcMs = hasActiveWindow
+            ? nowUtcMs + (ReminderSettingsStore.MinutesPerDay + minutes + 1L) * 60_000L
+            : nowUtcMs + (minutes + 1L) * 60_000L;
+
+        bool nextOutsideWindow = !ReminderSettingsStore.IsWithinActiveWindowAtUtc(
+            nextUtcMs, windowEnabled, startMinutes, endMinutes, TimeZoneInfo.Local);
+
+        // If timezone changed, clock jumped past/far from the scheduled time, or alarm falls outside active window, reschedule cleanly
+        if (timezoneChanged || nextUtcMs <= nowUtcMs || nextUtcMs > maxAllowedUtcMs || nextOutsideWindow)
         {
-            nextUtcMs = ReminderSettingsStore.ComputeNextUtcMs(minutes);
+            nextUtcMs = ReminderSettingsStore.ComputeNextUtcMsFromSettings(
+                context,
+                fromUtc: nowUtc,
+                alignStartIfCurrentlyOutside: true);
             ReminderSettingsStore.SetNextAlarmUtcMs(nextUtcMs, context);
         }
 

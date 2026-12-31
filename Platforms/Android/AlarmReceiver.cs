@@ -24,11 +24,22 @@ public class AlarmReceiver : BroadcastReceiver
             wakeLock = pm?.NewWakeLock(WakeLockFlags.Partial, "com.melki.reminderinterval:AlarmWakeLock");
             wakeLock?.Acquire(10_000);
 
-            int intervalMinutes = ReminderSettingsStore.GetIntervalMinutes(context);
-            long nextUtcMs = ReminderSettingsStore.ComputeNextUtcMs(intervalMinutes);
+            var nowUtc = DateTimeOffset.UtcNow;
+            bool shouldPlay = ReminderSettingsStore.IsNowWithinActiveWindow(
+                context,
+                ReminderSettingsStore.AlarmLeadTolerance);
+
+            long nextUtcMs = ReminderSettingsStore.ComputeNextUtcMsFromSettings(
+                context,
+                fromUtc: nowUtc,
+                alignStartIfCurrentlyOutside: !shouldPlay);
+
             ReminderSettingsStore.SetNextAlarmUtcMs(nextUtcMs, context);
             ReminderAlarm.Schedule(context, nextUtcMs);
             ReminderSettingsStore.NotifyStateChanged(context);
+
+            if (!shouldPlay)
+                return;
 
             var serviceIntent = new Intent(context, typeof(ReminderAudioService));
             serviceIntent.SetAction(ReminderAudioService.ActionPlayAlarm);

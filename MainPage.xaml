@@ -63,6 +63,14 @@
                            TextColor="{StaticResource Primary}"
                            HorizontalTextAlignment="Center" />
 
+                    <Label x:Name="HeaderWindowLabel"
+                           Text=""
+                           FontSize="12"
+                           FontAttributes="Bold"
+                           TextColor="{StaticResource SecondaryText}"
+                           HorizontalTextAlignment="Center"
+                           IsVisible="False" />
+
                     <Label x:Name="NextTimeLabel"
                            Text="التنبيه التالي: غير مجدول"
                            FontSize="13"
@@ -162,6 +170,121 @@
                                 FontAttributes="Bold"
                                 Clicked="CustomButton_Clicked" />
                     </Grid>
+                </VerticalStackLayout>
+            </Border>
+
+            <!-- Active Time Window Card -->
+            <Border BackgroundColor="{StaticResource CardBackground}"
+                    Stroke="{StaticResource BorderSubtle}"
+                    StrokeThickness="1"
+                    StrokeShape="RoundRectangle 20"
+                    Padding="18">
+                <VerticalStackLayout Spacing="12">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10" VerticalOptions="Center">
+                        <VerticalStackLayout Grid.Column="0" Spacing="2">
+                            <Label Text="أوقات عمل التذكير"
+                                   FontSize="17"
+                                   FontAttributes="Bold"
+                                   TextColor="{StaticResource MainText}" />
+                            <Label x:Name="ActiveWindowSummaryLabel"
+                                   Text="يعمل طوال اليوم (24 ساعة)"
+                                   FontSize="12"
+                                   TextColor="{StaticResource MutedText}" />
+                        </VerticalStackLayout>
+
+                        <Switch x:Name="ActiveWindowSwitch"
+                                Grid.Column="1"
+                                OnColor="{StaticResource Primary}"
+                                ThumbColor="White"
+                                VerticalOptions="Center"
+                                Toggled="ActiveWindowSwitch_Toggled" />
+                    </Grid>
+
+                    <VerticalStackLayout x:Name="ActiveWindowControls"
+                                         IsVisible="False"
+                                         Spacing="12">
+                        <BoxView HeightRequest="1" Color="{StaticResource BorderSubtle}" />
+
+                        <Label Text="اختيار سريع"
+                               FontSize="13"
+                               TextColor="{StaticResource SecondaryText}" />
+
+                        <Grid ColumnDefinitions="*,*,*" ColumnSpacing="8">
+                            <Button x:Name="WindowPresetDayBtn"
+                                    Grid.Column="0"
+                                    Text="النهار"
+                                    HeightRequest="40"
+                                    CornerRadius="10"
+                                    FontSize="13"
+                                    Clicked="WindowPresetButton_Clicked"
+                                    CommandParameter="480,1200" />
+                            <Button x:Name="WindowPresetWorkBtn"
+                                    Grid.Column="1"
+                                    Text="العمل"
+                                    HeightRequest="40"
+                                    CornerRadius="10"
+                                    FontSize="13"
+                                    Clicked="WindowPresetButton_Clicked"
+                                    CommandParameter="540,1020" />
+                            <Button x:Name="WindowPresetExtendedBtn"
+                                    Grid.Column="2"
+                                    Text="ممتد"
+                                    HeightRequest="40"
+                                    CornerRadius="10"
+                                    FontSize="13"
+                                    Clicked="WindowPresetButton_Clicked"
+                                    CommandParameter="480,1320" />
+                        </Grid>
+
+                        <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+                            <VerticalStackLayout Grid.Column="0" Spacing="4">
+                                <Label Text="من الساعة"
+                                       FontSize="13"
+                                       FontAttributes="Bold"
+                                       TextColor="{StaticResource SecondaryText}" />
+                                <Border BackgroundColor="#F8FAFC"
+                                        Stroke="{StaticResource BorderSubtle}"
+                                        StrokeThickness="1"
+                                        StrokeShape="RoundRectangle 12"
+                                        Padding="8,2">
+                                    <TimePicker x:Name="StartTimePicker"
+                                                Format="hh:mm tt"
+                                                FontSize="15"
+                                                TextColor="{StaticResource MainText}"
+                                                PropertyChanged="WindowTimePicker_PropertyChanged" />
+                                </Border>
+                            </VerticalStackLayout>
+
+                            <VerticalStackLayout Grid.Column="1" Spacing="4">
+                                <Label Text="إلى الساعة"
+                                       FontSize="13"
+                                       FontAttributes="Bold"
+                                       TextColor="{StaticResource SecondaryText}" />
+                                <Border BackgroundColor="#F8FAFC"
+                                        Stroke="{StaticResource BorderSubtle}"
+                                        StrokeThickness="1"
+                                        StrokeShape="RoundRectangle 12"
+                                        Padding="8,2">
+                                    <TimePicker x:Name="EndTimePicker"
+                                                Format="hh:mm tt"
+                                                FontSize="15"
+                                                TextColor="{StaticResource MainText}"
+                                                PropertyChanged="WindowTimePicker_PropertyChanged" />
+                                </Border>
+                            </VerticalStackLayout>
+                        </Grid>
+
+                        <Border x:Name="WindowHintBorder"
+                                BackgroundColor="{StaticResource PrimarySoft}"
+                                StrokeThickness="0"
+                                StrokeShape="RoundRectangle 12"
+                                Padding="12,10">
+                            <Label x:Name="WindowHintLabel"
+                                   Text="سيتوقف التذكير تلقائياً خارج هذه الفترة."
+                                   FontSize="12"
+                                   TextColor="{StaticResource Primary}" />
+                        </Border>
+                    </VerticalStackLayout>
                 </VerticalStackLayout>
             </Border>
 

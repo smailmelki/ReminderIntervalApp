@@ -66,6 +66,15 @@ public class ReminderAudioService : Service, AudioManager.IOnAudioFocusChangeLis
     private Notification BuildNotification()
     {
         int intervalMinutes = ReminderSettingsStore.GetIntervalMinutes(this);
+        bool windowEnabled = ReminderSettingsStore.GetActiveWindowEnabled(this);
+        int startMinutes = ReminderSettingsStore.GetActiveWindowStartMinutes(this);
+        int endMinutes = ReminderSettingsStore.GetActiveWindowEndMinutes(this);
+
+        string contentText = $"تنبيه كل {FormatIntervalArabic(intervalMinutes)}";
+        if (windowEnabled && !ReminderSettingsStore.IsFullDayWindow(startMinutes, endMinutes))
+        {
+            contentText += $" ({FormatTimeOfDayArabic(startMinutes)} - {FormatTimeOfDayArabic(endMinutes)})";
+        }
 
         var openIntent = new Intent(this, typeof(MainActivity));
         openIntent.AddFlags(ActivityFlags.SingleTop | ActivityFlags.ClearTop);
@@ -85,7 +94,7 @@ public class ReminderAudioService : Service, AudioManager.IOnAudioFocusChangeLis
         var builder = new NotificationCompat.Builder(this, ReminderNotificationHelper.ChannelId);
         builder.SetSmallIcon(global::Android.Resource.Drawable.IcLockIdleAlarm);
         builder.SetContentTitle("حان وقت التذكير");
-        builder.SetContentText($"تنبيه كل {FormatIntervalArabic(intervalMinutes)}");
+        builder.SetContentText(contentText);
         builder.SetPriority(NotificationCompat.PriorityHigh);
         builder.SetCategory(NotificationCompat.CategoryAlarm);
         builder.SetOngoing(true);
@@ -105,6 +114,15 @@ public class ReminderAudioService : Service, AudioManager.IOnAudioFocusChangeLis
         int m = minutes % 60;
         if (m == 0) return h == 1 ? "ساعة" : h == 2 ? "ساعتين" : $"{h} ساعات";
         return $"{h} س و {m} د";
+    }
+
+    private static string FormatTimeOfDayArabic(int minutesOfDay)
+    {
+        var time = DateTime.Today.AddMinutes(ReminderSettingsStore.ClampMinuteOfDay(minutesOfDay));
+        string suffix = time.Hour < 12 ? "ص" : "م";
+        int hour12 = time.Hour % 12;
+        if (hour12 == 0) hour12 = 12;
+        return $"{hour12:00}:{time.Minute:00} {suffix}";
     }
 
     private void StartAlarmPlayback()

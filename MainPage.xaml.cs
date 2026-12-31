@@ -13,6 +13,9 @@ public partial class MainPage : ContentPage
     private int _repeatCount = ReminderSettingsStore.DefaultRepeatCount;
     private float _volume = ReminderSettingsStore.DefaultVolume;
     private string _selectedSoundId = SoundCatalog.DefaultSoundId;
+    private bool _activeWindowEnabled = ReminderSettingsStore.DefaultActiveWindowEnabled;
+    private int _windowStartMinutes = ReminderSettingsStore.DefaultActiveWindowStartMinutes;
+    private int _windowEndMinutes = ReminderSettingsStore.DefaultActiveWindowEndMinutes;
     private long _nextAlarmUtcMs;
     private bool _isInitializing = true;
     private string? _pendingUpdateApkUrl;
@@ -66,6 +69,9 @@ public partial class MainPage : ContentPage
         _selectedSoundId = ReminderSettingsStore.GetSelectedSoundId();
         _volume = ReminderSettingsStore.GetVolume();
         _repeatCount = ReminderSettingsStore.GetRepeatCount();
+        _activeWindowEnabled = ReminderSettingsStore.GetActiveWindowEnabled();
+        _windowStartMinutes = ReminderSettingsStore.GetActiveWindowStartMinutes();
+        _windowEndMinutes = ReminderSettingsStore.GetActiveWindowEndMinutes();
         string customName = ReminderSettingsStore.GetCustomSoundName();
         string customPath = ReminderSettingsStore.GetCustomSoundPath();
 #else
@@ -76,6 +82,7 @@ public partial class MainPage : ContentPage
 
         UpdateIntervalDisplay();
         UpdatePresetHighlights();
+        UpdateActiveWindowUi();
 
         int soundIndex = 0;
         for (int i = 0; i < _soundOptions.Count; i++)
@@ -107,16 +114,13 @@ public partial class MainPage : ContentPage
     {
         if (isActive)
         {
-            StatusBadge.BackgroundColor = Color.FromArgb("#DCFCE7");
-            StatusLabel.Text = "يعمل";
-            StatusLabel.TextColor = Color.FromArgb("#15803D");
+            UpdateRunningStatusBadge();
             StartButton.Text = "✓ التذكير نشط";
             StartButton.BackgroundColor = Color.FromArgb("#15803D");
 
             if (_nextAlarmUtcMs > 0)
             {
-                var nextLocal = DateTimeOffset.FromUnixTimeMilliseconds(_nextAlarmUtcMs).ToLocalTime();
-                NextTimeLabel.Text = $"التنبيه التالي: {nextLocal:hh:mm:ss tt}";
+                NextTimeLabel.Text = FormatNextAlarmLabel(_nextAlarmUtcMs);
             }
             else
             {
@@ -139,6 +143,66 @@ public partial class MainPage : ContentPage
         }
     }
 
+    private void UpdateRunningStatusBadge()
+    {
+        bool insideWindow = !_activeWindowEnabled ||
+                            ReminderSettingsStore.IsFullDayWindow(_windowStartMinutes, _windowEndMinutes) ||
+                            ReminderSettingsStore.IsWithinActiveWindow(
+                                DateTimeOffset.Now.TimeOfDay,
+                                _windowStartMinutes,
+                                _windowEndMinutes);
+
+        if (insideWindow)
+        {
+            StatusBadge.BackgroundColor = Color.FromArgb("#DCFCE7");
+            StatusLabel.Text = "يعمل";
+            StatusLabel.TextColor = Color.FromArgb("#15803D");
+        }
+        else
+        {
+            StatusBadge.BackgroundColor = Color.FromArgb("#FEF3C7");
+            StatusLabel.Text = "في انتظار الفترة";
+            StatusLabel.TextColor = Color.FromArgb("#B45309");
+        }
+    }
+
+    private string FormatNextAlarmLabel(long nextUtcMs)
+    {
+        var nextLocal = DateTimeOffset.FromUnixTimeMilliseconds(nextUtcMs).ToLocalTime();
+        var today = DateTimeOffset.Now.Date;
+        string daySuffix = string.Empty;
+        if (nextLocal.Date == today.AddDays(1))
+            daySuffix = " (غداً)";
+        else if (nextLocal.Date > today.AddDays(1))
+            daySuffix = $" ({nextLocal:MM/dd})";
+
+        bool insideWindow = !_activeWindowEnabled ||
+                            ReminderSettingsStore.IsFullDayWindow(_windowStartMinutes, _windowEndMinutes) ||
+                            ReminderSettingsStore.IsWithinActiveWindow(
+                                DateTimeOffset.Now.TimeOfDay,
+                                _windowStartMinutes,
+                                _windowEndMinutes);
+
+        string prefix = insideWindow ? "التنبيه التالي" : "سيستأنف التذكير";
+        string timeText = FormatTimeOfDayArabic(nextLocal.Hour * 60 + nextLocal.Minute, nextLocal.Second);
+        return $"{prefix}: {timeText}{daySuffix}";
+    }
+
+    private static string FormatTimeOfDayArabic(int minutesOfDay, int? seconds = null)
+    {
+        int clamped = ReminderSettingsStore.ClampMinuteOfDay(minutesOfDay);
+        int hour24 = clamped / 60;
+        int minute = clamped % 60;
+        string suffix = hour24 < 12 ? "ص" : "م";
+        int hour12 = hour24 % 12;
+        if (hour12 == 0) hour12 = 12;
+
+        if (seconds.HasValue)
+            return $"{hour12:00}:{minute:00}:{seconds.Value:00} {suffix}";
+
+        return $"{hour12:00}:{minute:00} {suffix}";
+    }
+
     private void StartUiCountdownTimer()
     {
         if (_uiTimer is null)
@@ -159,6 +223,8 @@ public partial class MainPage : ContentPage
         if (storedNext > 0)
             _nextAlarmUtcMs = storedNext;
 #endif
+        UpdateRunningStatusBadge();
+
         if (_nextAlarmUtcMs <= 0)
         {
             CountdownLabel.Text = "--:--";
@@ -174,8 +240,7 @@ public partial class MainPage : ContentPage
         else
             CountdownLabel.Text = $"{remaining.Minutes:00}:{remaining.Seconds:00}";
 
-        var nextLocal = DateTimeOffset.FromUnixTimeMilliseconds(_nextAlarmUtcMs).ToLocalTime();
-        NextTimeLabel.Text = $"التنبيه التالي: {nextLocal:hh:mm:ss tt}";
+        NextTimeLabel.Text = FormatNextAlarmLabel(_nextAlarmUtcMs);
     }
 
     private void UpdateIntervalDisplay()
@@ -217,6 +282,137 @@ public partial class MainPage : ContentPage
             btn.BackgroundColor = selected ? Color.FromArgb("#1D4ED8") : Color.FromArgb("#F1F5F9");
             btn.TextColor = selected ? Colors.White : Color.FromArgb("#0F172A");
         }
+    }
+
+    private void UpdateActiveWindowUi()
+    {
+        ActiveWindowSwitch.IsToggled = _activeWindowEnabled;
+        ActiveWindowControls.IsVisible = _activeWindowEnabled;
+        StartTimePicker.Time = ReminderSettingsStore.FromMinuteOfDay(_windowStartMinutes);
+        EndTimePicker.Time = ReminderSettingsStore.FromMinuteOfDay(_windowEndMinutes);
+
+        string rangeText = $"من {FormatTimeOfDayArabic(_windowStartMinutes)} إلى {FormatTimeOfDayArabic(_windowEndMinutes)}";
+
+        if (!_activeWindowEnabled)
+        {
+            ActiveWindowSummaryLabel.Text = "يعمل طوال اليوم (24 ساعة)";
+            ActiveWindowSummaryLabel.TextColor = Color.FromArgb("#64748B");
+            HeaderWindowLabel.IsVisible = false;
+        }
+        else if (ReminderSettingsStore.IsFullDayWindow(_windowStartMinutes, _windowEndMinutes))
+        {
+            ActiveWindowSummaryLabel.Text = "البداية تساوي النهاية — يعمل طوال اليوم";
+            ActiveWindowSummaryLabel.TextColor = Color.FromArgb("#B45309");
+            HeaderWindowLabel.Text = "فترة التفعيل: 24 ساعة (البداية تساوي النهاية)";
+            HeaderWindowLabel.TextColor = Color.FromArgb("#B45309");
+            HeaderWindowLabel.IsVisible = true;
+            WindowHintBorder.BackgroundColor = Color.FromArgb("#FEF3C7");
+            WindowHintLabel.TextColor = Color.FromArgb("#B45309");
+            WindowHintLabel.Text = "وقت البداية يساوي النهاية، لذلك سيعمل التذكير طوال اليوم (24 ساعة).";
+        }
+        else if (ReminderSettingsStore.IsOvernightWindow(_windowStartMinutes, _windowEndMinutes))
+        {
+            ActiveWindowSummaryLabel.Text = $"{rangeText} (ليلي)";
+            ActiveWindowSummaryLabel.TextColor = Color.FromArgb("#1D4ED8");
+            HeaderWindowLabel.Text = $"أوقات العمل: {rangeText} (يعبر منتصف الليل)";
+            HeaderWindowLabel.TextColor = Color.FromArgb("#475569");
+            HeaderWindowLabel.IsVisible = true;
+            WindowHintBorder.BackgroundColor = Color.FromArgb("#EFF6FF");
+            WindowHintLabel.TextColor = Color.FromArgb("#1D4ED8");
+            WindowHintLabel.Text = "فترة تعبر منتصف الليل: يعمل التذكير من وقت البداية حتى وقت النهاية في اليوم التالي، ويتوقف خارج ذلك.";
+        }
+        else
+        {
+            ActiveWindowSummaryLabel.Text = rangeText;
+            ActiveWindowSummaryLabel.TextColor = Color.FromArgb("#1D4ED8");
+            HeaderWindowLabel.Text = $"أوقات العمل: {rangeText}";
+            HeaderWindowLabel.TextColor = Color.FromArgb("#475569");
+            HeaderWindowLabel.IsVisible = true;
+            WindowHintBorder.BackgroundColor = Color.FromArgb("#EFF6FF");
+            WindowHintLabel.TextColor = Color.FromArgb("#1D4ED8");
+            WindowHintLabel.Text = "سيتوقف التذكير تلقائياً خارج هذه الفترة (مثلاً في الليل)، ويُستأنف تلقائياً عند بداية الفترة في اليوم التالي.";
+        }
+
+        UpdateWindowPresetHighlights();
+    }
+
+    private void UpdateWindowPresetHighlights()
+    {
+        var presets = new (Button Btn, int Start, int End)[]
+        {
+            (WindowPresetDayBtn, 480, 1200),
+            (WindowPresetWorkBtn, 540, 1020),
+            (WindowPresetExtendedBtn, 480, 1320)
+        };
+
+        foreach (var (btn, start, end) in presets)
+        {
+            bool selected = _windowStartMinutes == start && _windowEndMinutes == end;
+            btn.BackgroundColor = selected ? Color.FromArgb("#1D4ED8") : Color.FromArgb("#F1F5F9");
+            btn.TextColor = selected ? Colors.White : Color.FromArgb("#0F172A");
+        }
+    }
+
+    private void ApplyActiveWindowSettings(bool enabled, int startMinutes, int endMinutes)
+    {
+        _activeWindowEnabled = enabled;
+        _windowStartMinutes = ReminderSettingsStore.ClampMinuteOfDay(startMinutes);
+        _windowEndMinutes = ReminderSettingsStore.ClampMinuteOfDay(endMinutes);
+
+#if ANDROID
+        ReminderSettingsStore.SetActiveWindowEnabled(_activeWindowEnabled);
+        ReminderSettingsStore.SetActiveWindowStartMinutes(_windowStartMinutes);
+        ReminderSettingsStore.SetActiveWindowEndMinutes(_windowEndMinutes);
+
+        bool isActive = ReminderSettingsStore.GetIsActive();
+        if (isActive)
+        {
+            var (_, nextUtcMs) = _service.RescheduleActiveReminder();
+            _nextAlarmUtcMs = nextUtcMs;
+            UpdateActiveStateUi(true);
+        }
+#endif
+
+        _isInitializing = true;
+        UpdateActiveWindowUi();
+        _isInitializing = false;
+    }
+
+    private void ActiveWindowSwitch_Toggled(object? sender, ToggledEventArgs e)
+    {
+        if (_isInitializing)
+            return;
+
+        ApplyActiveWindowSettings(e.Value, _windowStartMinutes, _windowEndMinutes);
+    }
+
+    private void WindowPresetButton_Clicked(object? sender, EventArgs e)
+    {
+        if (sender is not Button btn || btn.CommandParameter is not string param)
+            return;
+
+        var parts = param.Split(',');
+        if (parts.Length != 2 || !int.TryParse(parts[0], out int start) || !int.TryParse(parts[1], out int end))
+            return;
+
+        ApplyActiveWindowSettings(true, start, end);
+    }
+
+    private void WindowTimePicker_PropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (_isInitializing || e.PropertyName != nameof(TimePicker.Time))
+            return;
+
+        if (StartTimePicker.Time is not TimeSpan startTime || EndTimePicker.Time is not TimeSpan endTime)
+            return;
+
+        int newStart = ReminderSettingsStore.ToMinuteOfDay(startTime);
+        int newEnd = ReminderSettingsStore.ToMinuteOfDay(endTime);
+
+        if (newStart == _windowStartMinutes && newEnd == _windowEndMinutes)
+            return;
+
+        ApplyActiveWindowSettings(_activeWindowEnabled, newStart, newEnd);
     }
 
     private void ApplyNewInterval(int minutes)

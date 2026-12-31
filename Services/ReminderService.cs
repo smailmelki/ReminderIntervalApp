@@ -149,18 +149,40 @@ public sealed class ReminderService : IDisposable
     public (bool ScheduledExact, long NextUtcMs) StartReminder(int intervalMinutes)
     {
         int clamped = ReminderSettingsStore.ClampInterval(intervalMinutes);
-        long nextUtcMs = ReminderSettingsStore.ComputeNextUtcMs(clamped);
 
 #if ANDROID
         var ctx = Android.App.Application.Context;
         ReminderNotificationHelper.EnsureChannel(ctx);
         ReminderSettingsStore.SetIntervalMinutes(clamped, ctx);
+        long nextUtcMs = ReminderSettingsStore.ComputeNextUtcMsFromSettings(
+            ctx,
+            alignStartIfCurrentlyOutside: true);
         ReminderSettingsStore.SetIsActive(true, ctx);
         ReminderSettingsStore.SetNextAlarmUtcMs(nextUtcMs, ctx);
         bool exact = ReminderAlarm.Schedule(ctx, nextUtcMs);
         return (exact, nextUtcMs);
 #else
+        long nextUtcMs = ReminderSettingsStore.ComputeNextUtcMs(clamped);
         return (true, nextUtcMs);
+#endif
+    }
+
+    public (bool ScheduledExact, long NextUtcMs) RescheduleActiveReminder()
+    {
+#if ANDROID
+        var ctx = Android.App.Application.Context;
+        if (!ReminderSettingsStore.GetIsActive(ctx))
+            return (true, 0L);
+
+        long nextUtcMs = ReminderSettingsStore.ComputeNextUtcMsFromSettings(
+            ctx,
+            alignStartIfCurrentlyOutside: true);
+        ReminderSettingsStore.SetNextAlarmUtcMs(nextUtcMs, ctx);
+        bool exact = ReminderAlarm.Schedule(ctx, nextUtcMs);
+        ReminderSettingsStore.NotifyStateChanged(ctx);
+        return (exact, nextUtcMs);
+#else
+        return (true, 0L);
 #endif
     }
 
