@@ -20,9 +20,12 @@ public class BootReceiver : BroadcastReceiver
         long nowUtcMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         long nextUtcMs = ReminderSettingsStore.GetNextAlarmUtcMs(context);
 
-        if (nextUtcMs <= nowUtcMs)
+        var window = ReminderSettingsStore.GetActiveWindow(context);
+
+        if (nextUtcMs <= nowUtcMs ||
+            !window.Contains(DateTimeOffset.FromUnixTimeMilliseconds(nextUtcMs).ToLocalTime().DateTime))
         {
-            nextUtcMs = ReminderSettingsStore.ComputeNextUtcMs(minutes);
+            nextUtcMs = ReminderSettingsStore.ComputeNextWindowedUtcMs(minutes, context);
             ReminderSettingsStore.SetNextAlarmUtcMs(nextUtcMs, context);
         }
 
