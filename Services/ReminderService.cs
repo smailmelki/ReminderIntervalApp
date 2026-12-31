@@ -149,10 +149,10 @@ public sealed class ReminderService : IDisposable
     public (bool ScheduledExact, long NextUtcMs) StartReminder(int intervalMinutes)
     {
         int clamped = ReminderSettingsStore.ClampInterval(intervalMinutes);
-        long nextUtcMs = ReminderSettingsStore.ComputeNextUtcMs(clamped);
 
 #if ANDROID
         var ctx = Android.App.Application.Context;
+        long nextUtcMs = ReminderSettingsStore.ComputeNextWindowedUtcMs(clamped, ctx);
         ReminderNotificationHelper.EnsureChannel(ctx);
         ReminderSettingsStore.SetIntervalMinutes(clamped, ctx);
         ReminderSettingsStore.SetIsActive(true, ctx);
@@ -160,6 +160,7 @@ public sealed class ReminderService : IDisposable
         bool exact = ReminderAlarm.Schedule(ctx, nextUtcMs);
         return (exact, nextUtcMs);
 #else
+        long nextUtcMs = ReminderSettingsStore.ComputeNextUtcMs(clamped);
         return (true, nextUtcMs);
 #endif
     }
@@ -366,8 +367,8 @@ public sealed class ReminderService : IDisposable
             ReminderSettingsStore.SetCustomSound(newPath, file.FileName);
             settingsUpdated = true;
 
-            // Remove previous imports only after the new path has been saved.
-            foreach (var oldFile in Directory.GetFiles(destDir, "custom_reminder_sound*"))
+            // Remove previous imports only after thenew path has been saved.
+            foreach (var oldFile in Directory.GetFiles(destDir, "custom_reminder_sound_*"))
             {
                 if (string.Equals(oldFile, newPath, StringComparison.OrdinalIgnoreCase))
                     continue;
