@@ -25,10 +25,14 @@ public class AlarmReceiver : BroadcastReceiver
             wakeLock?.Acquire(10_000);
 
             int intervalMinutes = ReminderSettingsStore.GetIntervalMinutes(context);
-            long nextUtcMs = ReminderSettingsStore.ComputeNextUtcMs(intervalMinutes);
+            long nextUtcMs = ReminderSettingsStore.ComputeNextWindowedUtcMs(intervalMinutes, context);
             ReminderSettingsStore.SetNextAlarmUtcMs(nextUtcMs, context);
             ReminderAlarm.Schedule(context, nextUtcMs);
             ReminderSettingsStore.NotifyStateChanged(context);
+
+            // A delayed (inexact) alarm may arrive after the window closed: stay silent.
+            if (!ReminderSettingsStore.GetActiveWindow(context).Contains(DateTime.Now))
+                return;
 
             var serviceIntent = new Intent(context, typeof(ReminderAudioService));
             serviceIntent.SetAction(ReminderAudioService.ActionPlayAlarm);
