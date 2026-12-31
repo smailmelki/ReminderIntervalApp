@@ -23,6 +23,13 @@ public static class ReminderSettingsStore
     private const string KeyVolume = "sound_volume";
     private const string KeyRepeatCount = "sound_repeat_count";
 
+    private const string KeyWindowEnabled = "window_enabled";
+    private const string KeyWindowStart = "window_start_minute";
+    private const string KeyWindowEnd = "window_end_minute";
+
+    public const int DefaultWindowStart = 7 * 60;
+    public const int DefaultWindowEnd = 21 * 60;
+
     public const int MinIntervalMinutes = 1;
     public const int MaxIntervalMinutes = 1440;
     public const int DefaultIntervalMinutes = 15;
@@ -106,8 +113,7 @@ public static class ReminderSettingsStore
             .Apply();
     }
 
-    public static float GetVolume(Context? context = null) =>
-        ClampVolume(GetPrefs(context).GetFloat(KeyVolume, DefaultVolume));
+    public static float GetVolume(Context? context = null) =>        ClampVolume(GetPrefs(context).GetFloat(KeyVolume, DefaultVolume));
 
     public static void SetVolume(float volume, Context? context = null)
     {
@@ -121,6 +127,30 @@ public static class ReminderSettingsStore
     {
         GetPrefs(context).Edit()!.PutInt(KeyRepeatCount, ClampRepeatCount(count))!.Apply();
     }
+
+    public static ActiveWindow GetActiveWindow(Context? context = null)
+    {
+        var prefs = GetPrefs(context);
+        return new ActiveWindow(
+            prefs.GetBoolean(KeyWindowEnabled, false),
+            prefs.GetInt(KeyWindowStart, DefaultWindowStart),
+            prefs.GetInt(KeyWindowEnd, DefaultWindowEnd));
+    }
+
+    public static void SetActiveWindow(ActiveWindow window, Context? context = null)
+    {
+        GetPrefs(context).Edit()!
+            .PutBoolean(KeyWindowEnabled, window.Enabled)!
+            .PutInt(KeyWindowStart, window.StartMinute)!
+            .PutInt(KeyWindowEnd, window.EndMinute)!
+            .Apply();
+    }
+
+    /// <summary>Next alarm time, honouring the saved active window.</summary>
+    public static long ComputeNextWindowedUtcMs(int intervalMinutes, Context? context = null) =>
+        GetActiveWindow(context)
+            .NextAlarm(DateTimeOffset.UtcNow, ClampInterval(intervalMinutes), TimeZoneInfo.Local)
+            .ToUnixTimeMilliseconds();
 
     public static void NotifyStateChanged(Context? context = null)
     {
