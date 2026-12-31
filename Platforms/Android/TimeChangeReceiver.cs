@@ -16,15 +16,19 @@ public class TimeChangeReceiver : BroadcastReceiver
         if (!ReminderSettingsStore.GetIsActive(context))
             return;
 
+        TimeZoneInfo.ClearCachedData();
+
         int minutes = ReminderSettingsStore.GetIntervalMinutes(context);
         long nowUtcMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         long nextUtcMs = ReminderSettingsStore.GetNextAlarmUtcMs(context);
-        long maxAllowedUtcMs = nowUtcMs + (minutes + 1L) * 60_000L;
+        long expectedUtcMs = ReminderSettingsStore.ComputeNextWindowedUtcMs(minutes, context);
+        var window = ReminderSettingsStore.GetActiveWindow(context);
 
         // If system clock jumped past the scheduled time or too far into the future, reschedule cleanly
-        if (nextUtcMs <= nowUtcMs || nextUtcMs > maxAllowedUtcMs)
+        if (nextUtcMs <= nowUtcMs || nextUtcMs > expectedUtcMs + 60_000L ||
+            !window.Contains(DateTimeOffset.FromUnixTimeMilliseconds(nextUtcMs).ToLocalTime().DateTime))
         {
-            nextUtcMs = ReminderSettingsStore.ComputeNextUtcMs(minutes);
+            nextUtcMs = expectedUtcMs;
             ReminderSettingsStore.SetNextAlarmUtcMs(nextUtcMs, context);
         }
 
