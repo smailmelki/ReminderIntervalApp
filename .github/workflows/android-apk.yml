@@ -121,15 +121,17 @@ jobs:
           if-no-files-found: error
 
       - name: Publish GitHub Release
-        if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, 'Release v1.0.3')))
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, 'Release v1.0.4')))
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.3
-          name: تذكيري v1.0.3
+          tag_name: v1.0.4
+          name: تذكيري v1.0.4
           body: |
-            ## تذكيري v1.0.3
+            ## تذكيري v1.0.4
 
-            - إصدار Android جديد.
+            - إضافة ميزة **أوقات عمل التذكير** لتشغيل التذكير خلال فترة زمنية يومية محددة فقط (مثل النهار فقط أو أي نطاق مخصص بما يشمل الفترات التي تعبر منتصف الليل).
+            - أزرار اختيار سريع (النهار، العمل، ممتد) ومنتقيا وقت للبداية والنهاية مع عرض حالة «في انتظار الفترة» عند التواجد خارجها.
+            - احترام أوقات العمل في `AlarmReceiver` وعند إعادة التشغيل أو تغيير الوقت/المنطقة الزمنية وفي نص الإشعار.
             - ملف APK موقّع بشهادة الإصدار المعتمدة.
             - تم التحقق من صحة التوقيع وبصمة شهادة SHA-256 قبل النشر.
           files: '**/bin/Release/net10.0-android/publish/*-Signed.apk'
