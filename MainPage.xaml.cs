@@ -77,6 +77,14 @@ public partial class MainPage : ContentPage
         UpdateIntervalDisplay();
         UpdatePresetHighlights();
 
+#if ANDROID
+        var window = ReminderSettingsStore.GetActiveWindow();
+        WindowSwitch.IsToggled = window.Enabled;
+        WindowStartPicker.Time = TimeSpan.FromMinutes(window.StartMinute);
+        WindowEndPicker.Time = TimeSpan.FromMinutes(window.EndMinute);
+        UpdateWindowHint(window);
+#endif
+
         int soundIndex = 0;
         for (int i = 0; i < _soundOptions.Count; i++)
         {
@@ -115,8 +123,7 @@ public partial class MainPage : ContentPage
 
             if (_nextAlarmUtcMs > 0)
             {
-                var nextLocal = DateTimeOffset.FromUnixTimeMilliseconds(_nextAlarmUtcMs).ToLocalTime();
-                NextTimeLabel.Text = $"التنبيه التالي: {nextLocal:hh:mm:ss tt}";
+                NextTimeLabel.Text = FormatNextTime(_nextAlarmUtcMs);
             }
             else
             {
@@ -174,8 +181,7 @@ public partial class MainPage : ContentPage
         else
             CountdownLabel.Text = $"{remaining.Minutes:00}:{remaining.Seconds:00}";
 
-        var nextLocal = DateTimeOffset.FromUnixTimeMilliseconds(_nextAlarmUtcMs).ToLocalTime();
-        NextTimeLabel.Text = $"التنبيه التالي: {nextLocal:hh:mm:ss tt}";
+        NextTimeLabel.Text = FormatNextTime(_nextAlarmUtcMs);
     }
 
     private void UpdateIntervalDisplay()
@@ -234,6 +240,56 @@ public partial class MainPage : ContentPage
 #endif
         UpdateIntervalDisplay();
         UpdatePresetHighlights();
+    }
+
+    private void WindowSwitch_Toggled(object? sender, ToggledEventArgs e) => SaveWindow();
+
+    private void WindowTime_Changed(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(TimePicker.Time))
+            SaveWindow();
+    }
+
+    private void SaveWindow()
+    {
+        if (_isInitializing)
+            return;
+
+#if ANDROID
+        var window = new ActiveWindow(
+            WindowSwitch.IsToggled,
+            (int)(WindowStartPicker.Time ?? TimeSpan.Zero).TotalMinutes,
+            (int)(WindowEndPicker.Time ?? TimeSpan.Zero).TotalMinutes);
+
+        ReminderSettingsStore.SetActiveWindow(window);
+        UpdateWindowHint(window);
+
+        // Reschedule right away so the new window takes effect.
+        if (ReminderSettingsStore.GetIsActive())
+        {
+            var (_, nextUtcMs) = _service.StartReminder(_minutes);
+            _nextAlarmUtcMs = nextUtcMs;
+            UpdateActiveStateUi(true);
+        }
+#endif
+    }
+
+    private void UpdateWindowHint(ActiveWindow window)
+    {
+        WindowStartPicker.IsEnabled = window.Enabled;
+        WindowEndPicker.IsEnabled = window.Enabled;
+
+        WindowHintLabel.Text = !window.Enabled ? "التذكير يعمل طوال اليوم."
+            : window.StartMinute == window.EndMinute ? "وقت البداية يساوي النهاية: يعمل طوال اليوم."
+            : window.StartMinute > window.EndMinute ? "الفترة تمتد بعد منتصف الليل إلى اليوم التالي."
+            : "يتوقف التذكير خارج هذه الفترة ويستأنف تلقائياً.";
+    }
+
+    private static string FormatNextTime(long utcMs)
+    {
+        var next = DateTimeOffset.FromUnixTimeMilliseconds(utcMs).ToLocalTime();
+        string day = next.Date > DateTime.Today ? "غداً " : string.Empty;
+        return $"التنبيه التالي: {day}{next:hh:mm:ss tt}";
     }
 
     private void PresetButton_Clicked(object? sender, EventArgs e)
