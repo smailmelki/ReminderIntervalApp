@@ -143,28 +143,63 @@
                            FontSize="13"
                            TextColor="{StaticResource SecondaryText}" />
 
-                    <Grid ColumnDefinitions="*,*,Auto" ColumnSpacing="8" VerticalOptions="Center">
-                        <VerticalStackLayout Grid.Column="0" Spacing="2">
-                            <Entry x:Name="CustomHoursEntry"
-                                   Placeholder="ساعات (0)"
-                                   Keyboard="Numeric"
-                                   HorizontalTextAlignment="Center"
-                                   TextColor="{StaticResource MainText}" />
+                    <Grid ColumnDefinitions="*,*,Auto" ColumnSpacing="8" VerticalOptions="End">
+                        <VerticalStackLayout Grid.Column="0" Spacing="4">
+                            <Label Text="ساعات"
+                                   FontSize="12"
+                                   FontAttributes="Bold"
+                                   TextColor="{StaticResource SecondaryText}"
+                                   HorizontalTextAlignment="Center" />
+                            <Border BackgroundColor="#F8FAFC"
+                                    Stroke="#CBD5E1"
+                                    StrokeThickness="1"
+                                    StrokeShape="RoundRectangle 12"
+                                    Padding="8,0"
+                                    HeightRequest="46">
+                                <Entry x:Name="CustomHoursEntry"
+                                       Placeholder="0"
+                                       PlaceholderColor="{StaticResource MutedText}"
+                                       BackgroundColor="Transparent"
+                                       FontSize="15"
+                                       Keyboard="Numeric"
+                                       HorizontalTextAlignment="Center"
+                                       VerticalTextAlignment="Center"
+                                       VerticalOptions="Fill"
+                                       TextColor="{StaticResource MainText}" />
+                            </Border>
                         </VerticalStackLayout>
 
-                        <VerticalStackLayout Grid.Column="1" Spacing="2">
-                            <Entry x:Name="CustomMinutesEntry"
-                                   Placeholder="دقائق (1-59)"
-                                   Keyboard="Numeric"
-                                   HorizontalTextAlignment="Center"
-                                   TextColor="{StaticResource MainText}" />
+                        <VerticalStackLayout Grid.Column="1" Spacing="4">
+                            <Label Text="دقائق"
+                                   FontSize="12"
+                                   FontAttributes="Bold"
+                                   TextColor="{StaticResource SecondaryText}"
+                                   HorizontalTextAlignment="Center" />
+                            <Border BackgroundColor="#F8FAFC"
+                                    Stroke="#CBD5E1"
+                                    StrokeThickness="1"
+                                    StrokeShape="RoundRectangle 12"
+                                    Padding="8,0"
+                                    HeightRequest="46">
+                                <Entry x:Name="CustomMinutesEntry"
+                                       Placeholder="1 - 59"
+                                       PlaceholderColor="{StaticResource MutedText}"
+                                       BackgroundColor="Transparent"
+                                       FontSize="15"
+                                       Keyboard="Numeric"
+                                       HorizontalTextAlignment="Center"
+                                       VerticalTextAlignment="Center"
+                                       VerticalOptions="Fill"
+                                       TextColor="{StaticResource MainText}" />
+                            </Border>
                         </VerticalStackLayout>
 
                         <Button Grid.Column="2"
                                 Text="تطبيق"
-                                HeightRequest="44"
+                                HeightRequest="46"
                                 Padding="16,0"
-                                CornerRadius="10"
+                                CornerRadius="12"
+                                VerticalOptions="End"
                                 BackgroundColor="{StaticResource PrimarySoft}"
                                 TextColor="{StaticResource Primary}"
                                 FontAttributes="Bold"
